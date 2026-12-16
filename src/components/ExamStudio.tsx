@@ -4,11 +4,8 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import {
   ArrowLeft,
   BookMarked,
-  Camera,
   Download,
   Globe,
-  Mic,
-  RotateCcw,
   User,
 } from "lucide-react";
 import type {
@@ -25,11 +22,7 @@ import type {
 } from "@/types/exam";
 import type { ProfileTemplate, PublicUser, UserProfile } from "@/types/user";
 import {
-  PRESET_ARABIC_MADRASAH,
-  PRESET_BANGLA_MCQ,
   PRESET_BANGLA_SRIJONSHIL,
-  PRESET_BANGLA_WRITTEN,
-  PRESET_ENGLISH_WRITTEN,
   createEmptyMcq,
   createEmptyShortQuestion,
   createEmptySrijonshil,
@@ -42,9 +35,8 @@ import {
   getSubQuestionLabels,
 } from "@/lib/i18n";
 import { getUiDict, type UiLocale } from "@/lib/uiDictionary";
-import { HeaderEditor } from "./HeaderEditor";
-import { QuestionListEditor } from "./QuestionListEditor";
-import { PaperPreview } from "./PaperPreview";
+import { DirectPaperEditor } from "./DirectPaperEditor";
+import { PageSetupModal } from "./PageSetupModal";
 import { VoiceDictationModal } from "./VoiceDictationModal";
 import { OcrModal } from "./OcrModal";
 import { TemplatesModal } from "./TemplatesModal";
@@ -63,11 +55,38 @@ function clonePaper(paper: ExamPaper): ExamPaper {
   return JSON.parse(JSON.stringify(paper)) as ExamPaper;
 }
 
+function createSkeletonQuestionsForFormat(
+  format: ExamFormat,
+  lang: ExamLanguage
+): ExamQuestion[] {
+  if (format === "mcq") {
+    return [
+      createEmptyMcq(lang, "standard"),
+      createEmptyMcq(lang, "standard"),
+      createEmptyMcq(lang, "roman"),
+      createEmptyMcq(lang, "standard"),
+    ];
+  }
+  if (format === "written") {
+    return [
+      createEmptyWritten(lang),
+      { ...createEmptyWritten(lang), hasOrOption: true },
+    ];
+  }
+  return [
+    createEmptySrijonshil(lang, "passage"),
+    createEmptySrijonshil(lang, "poem"),
+    createEmptyShortQuestion(lang),
+  ];
+}
+
 export function ExamStudio() {
   const [paper, setPaper] = useState<ExamPaper>(() =>
     clonePaper(PRESET_BANGLA_SRIJONSHIL)
   );
-  const [view, setView] = useState<"dashboard" | "wizard" | "editor">("dashboard");
+  const [view, setView] = useState<"dashboard" | "wizard" | "editor">(
+    "dashboard"
+  );
   const [wizardProfileTplId, setWizardProfileTplId] = useState<
     string | undefined
   >(undefined);
@@ -76,13 +95,16 @@ export function ExamStudio() {
   );
   const [uiLocale, setUiLocale] = useState<UiLocale>("en");
   const [hydrated, setHydrated] = useState(false);
-  const [activeTab, setActiveTab] = useState<"questions" | "header">("questions");
   const [selectedQuestionId, setSelectedQuestionId] = useState<string | null>(
     PRESET_BANGLA_SRIJONSHIL.questions[0]?.id ?? null
   );
-  const [zoom, setZoom] = useState<number>(0.78);
+  const [ocrTargetQuestionId, setOcrTargetQuestionId] = useState<string | null>(
+    null
+  );
+  const [zoom, setZoom] = useState<number>(0.94);
   const [imposition, setImposition] = useState<ImpositionMode>("a4-portrait");
 
+  const [pageSetupOpen, setPageSetupOpen] = useState(false);
   const [voiceOpen, setVoiceOpen] = useState(false);
   const [ocrOpen, setOcrOpen] = useState(false);
   const [templatesOpen, setTemplatesOpen] = useState(false);
@@ -91,7 +113,9 @@ export function ExamStudio() {
   const [accountOpen, setAccountOpen] = useState(false);
 
   const [user, setUser] = useState<PublicUser | null>(null);
-  const [syncState, setSyncState] = useState<"idle" | "saving" | "saved">("idle");
+  const [syncState, setSyncState] = useState<"idle" | "saving" | "saved">(
+    "idle"
+  );
   const [customTemplates, setCustomTemplates] = useState<SavedTemplate[]>([]);
   const [geminiApiKey, setGeminiApiKey] = useState("");
   const [toast, setToast] = useState<string | null>(null);
@@ -109,7 +133,7 @@ export function ExamStudio() {
     return () => clearTimeout(t);
   }, [toast]);
 
-  // Hydrate browser state + check active server session
+  // Hydrate browser state + restore authenticated session
   useEffect(() => {
     let active = true;
     const frame = requestAnimationFrame(() => {
@@ -140,7 +164,6 @@ export function ExamStudio() {
         setHydrated(true);
       }
 
-      // Restore authenticated session & server-held data
       fetch("/api/auth/me")
         .then((res) => (res.ok ? res.json() : null))
         .then((data: { user?: PublicUser | null } | null) => {
@@ -168,13 +191,13 @@ export function ExamStudio() {
     };
   }, []);
 
-  // Auto-save draft locally + debounced server sync when signed in (Data Hold)
+  // Auto-save draft locally + debounced server sync when signed in
   useEffect(() => {
     if (!hydrated) return;
     try {
       localStorage.setItem(STORAGE_DRAFT_KEY, JSON.stringify(paper));
     } catch {
-      // Ignore storage quota errors
+      // ignore
     }
 
     if (!user) return;
@@ -222,13 +245,13 @@ export function ExamStudio() {
       setPaper(loggedInUser.activeDraft);
       setSelectedQuestionId(loggedInUser.activeDraft.questions[0]?.id ?? null);
     } else {
-      // Seed draft header with the registered school's data immediately
       const seeded: ExamPaper = {
         ...paper,
         header: {
           ...paper.header,
           institutionName:
-            loggedInUser.profile.institutionName || paper.header.institutionName,
+            loggedInUser.profile.institutionName ||
+            paper.header.institutionName,
           institutionAddress: loggedInUser.profile.institutionAddress,
           showBismillah: loggedInUser.profile.showBismillah,
           bismillahText: loggedInUser.profile.bismillahText,
@@ -255,10 +278,18 @@ export function ExamStudio() {
     );
   };
 
+  const handleLogout = async () => {
+    await fetch("/api/auth/logout", { method: "POST" }).catch(() => undefined);
+    setUser(null);
+    setSyncState("idle");
+    setAccountOpen(false);
+    setView("dashboard");
+    showToast("Signed out");
+  };
+
   const handleWizardComplete = (createdPaper: ExamPaper) => {
     setPaper(createdPaper);
     setSelectedQuestionId(createdPaper.questions[0]?.id ?? null);
-    setActiveTab("questions");
     setView("editor");
 
     if (user) {
@@ -295,20 +326,13 @@ export function ExamStudio() {
       .catch(() => undefined);
   };
 
-  const handleLogout = async () => {
-    await fetch("/api/auth/logout", { method: "POST" }).catch(() => undefined);
-    setUser(null);
-    setSyncState("idle");
-    setAccountOpen(false);
-    showToast("Signed out");
-  };
-
   const handleApplyProfileHeader = (profile: UserProfile) => {
     setPaper((prev) => ({
       ...prev,
       header: {
         ...prev.header,
-        institutionName: profile.institutionName || prev.header.institutionName,
+        institutionName:
+          profile.institutionName || prev.header.institutionName,
         institutionAddress: profile.institutionAddress,
         showBismillah: profile.showBismillah,
         bismillahText: profile.bismillahText || prev.header.bismillahText,
@@ -316,7 +340,7 @@ export function ExamStudio() {
       },
       updatedAt: new Date().toISOString(),
     }));
-    showToast("Applied teacher profile header");
+    showToast("Applied school profile header");
   };
 
   const handleApplyProfileTemplate = (tpl: ProfileTemplate) => {
@@ -395,13 +419,6 @@ export function ExamStudio() {
         updatedAt: new Date().toISOString(),
       };
     });
-    showToast(
-      nextLang === "ar"
-        ? "Arabic RTL layout enabled"
-        : nextLang === "bn"
-        ? "Bangla paper active"
-        : "English paper active"
-    );
   };
 
   const handleFormatSwitch = (nextFormat: ExamFormat) => {
@@ -413,33 +430,23 @@ export function ExamStudio() {
           : q.kind === nextFormat
       );
       if (hasMatching) {
-        return { ...prev, format: nextFormat, updatedAt: new Date().toISOString() };
+        return {
+          ...prev,
+          format: nextFormat,
+          updatedAt: new Date().toISOString(),
+        };
       }
-
-      const presetSource =
-        nextFormat === "mcq"
-          ? PRESET_BANGLA_MCQ
-          : nextFormat === "written"
-          ? prev.language === "en"
-            ? PRESET_ENGLISH_WRITTEN
-            : PRESET_BANGLA_WRITTEN
-          : prev.language === "ar"
-          ? PRESET_ARABIC_MADRASAH
-          : PRESET_BANGLA_SRIJONSHIL;
-
-      const freshQuestions = clonePaper(presetSource).questions.map((q) => ({
-        ...q,
-        id: createId("q"),
-      }));
-
+      const skeletonQs = createSkeletonQuestionsForFormat(
+        nextFormat,
+        prev.language
+      );
       return {
         ...prev,
         format: nextFormat,
-        questions: freshQuestions,
+        questions: skeletonQs,
         updatedAt: new Date().toISOString(),
       };
     });
-    showToast(`Switched to ${nextFormat} format`);
   };
 
   const handleUpdateQuestion = (id: string, updated: ExamQuestion) => {
@@ -465,7 +472,9 @@ export function ExamStudio() {
     setPaper((prev) => {
       const idx = prev.questions.findIndex((q) => q.id === id);
       if (idx === -1) return prev;
-      const copy = JSON.parse(JSON.stringify(prev.questions[idx])) as ExamQuestion;
+      const copy = JSON.parse(
+        JSON.stringify(prev.questions[idx])
+      ) as ExamQuestion;
       copy.id = createId("dup");
       const next = [...prev.questions];
       next.splice(idx + 1, 0, copy);
@@ -491,16 +500,6 @@ export function ExamStudio() {
     });
   };
 
-  const handleSelectQuestionFromPreview = (id: string) => {
-    setSelectedQuestionId(id);
-    setActiveTab("questions");
-    setTimeout(() => {
-      document
-        .getElementById(`editor-q-${id}`)
-        ?.scrollIntoView({ behavior: "smooth", block: "nearest" });
-    }, 60);
-  };
-
   const addQuestion = (q: ExamQuestion) => {
     setPaper((prev) => ({
       ...prev,
@@ -508,7 +507,9 @@ export function ExamStudio() {
       updatedAt: new Date().toISOString(),
     }));
     setSelectedQuestionId(q.id);
-    setActiveTab("questions");
+    setTimeout(() => {
+      document.getElementById(`q-input-${q.id}`)?.focus();
+    }, 50);
   };
 
   const targetQuestion = useMemo(
@@ -521,7 +522,13 @@ export function ExamStudio() {
     destination,
   }: {
     text: string;
-    destination: "new-question" | "target-main" | "sub-0" | "sub-1" | "sub-2" | "sub-3";
+    destination:
+      | "new-question"
+      | "target-main"
+      | "sub-0"
+      | "sub-1"
+      | "sub-2"
+      | "sub-3";
   }) => {
     if (destination === "new-question" || !targetQuestion) {
       if (paper.format === "srijonshil") {
@@ -545,10 +552,14 @@ export function ExamStudio() {
     if (q.kind === "srijonshil") {
       if (destination.startsWith("sub-")) {
         const subIdx = Number(destination.split("-")[1]);
-        const nextSubs = [...q.subQuestions] as SrijonshilQuestion["subQuestions"];
+        const nextSubs = [
+          ...q.subQuestions,
+        ] as SrijonshilQuestion["subQuestions"];
         nextSubs[subIdx] = {
           ...nextSubs[subIdx],
-          text: nextSubs[subIdx].text ? `${nextSubs[subIdx].text} ${text}` : text,
+          text: nextSubs[subIdx].text
+            ? `${nextSubs[subIdx].text} ${text}`
+            : text,
         };
         handleUpdateQuestion(q.id, { ...q, subQuestions: nextSubs });
       } else {
@@ -573,11 +584,26 @@ export function ExamStudio() {
         prompt: q.prompt ? `${q.prompt}\n${text}` : text,
       });
     }
-    showToast("Inserted dictation into selected question");
+    showToast("Inserted dictation into question");
   };
 
   const handleOcrInsert = (questions: ExamQuestion[]) => {
     setPaper((prev) => {
+      if (ocrTargetQuestionId) {
+        const idx = prev.questions.findIndex(
+          (q) => q.id === ocrTargetQuestionId
+        );
+        if (idx >= 0) {
+          const next = [...prev.questions];
+          // Fill targeted question slot with first extracted question, insert any extras right after
+          next.splice(idx, 1, ...questions);
+          return {
+            ...prev,
+            questions: next,
+            updatedAt: new Date().toISOString(),
+          };
+        }
+      }
       const firstKind = questions[0]?.kind;
       const nextFormat: ExamFormat =
         firstKind === "mcq"
@@ -595,9 +621,9 @@ export function ExamStudio() {
       };
     });
     if (questions[0]) setSelectedQuestionId(questions[0].id);
-    setActiveTab("questions");
+    setOcrTargetQuestionId(null);
     showToast(
-      `Added ${questions.length} question${questions.length === 1 ? "" : "s"} from OCR`
+      `Inserted ${questions.length} question${questions.length === 1 ? "" : "s"} from OCR`
     );
   };
 
@@ -620,7 +646,10 @@ export function ExamStudio() {
       fetch("/api/user/data", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ type: "save-custom-template", template: newTpl }),
+        body: JSON.stringify({
+          type: "save-custom-template",
+          template: newTpl,
+        }),
       })
         .then((res) => (res.ok ? res.json() : null))
         .then((d: { user?: PublicUser } | null) => {
@@ -710,459 +739,295 @@ export function ExamStudio() {
       )}
 
       {view === "editor" && (
-    <div className="flex h-dvh flex-col overflow-hidden bg-[#f5f4f0] text-[#1a1917]">
-      {/* Single-Row 56px Pressroom Header */}
-      <header className="no-print flex min-h-14 shrink-0 items-center justify-between gap-3 border-b border-[rgba(26,25,23,0.09)] bg-white px-4">
-        {/* Left: Back to Dashboard + Wordmark + Meta */}
-        <div className="flex min-w-0 items-center gap-2.5">
-          <button
-            type="button"
-            onClick={() => setView("dashboard")}
-            className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg px-2 text-xs font-medium text-[#54514b] transition-colors duration-150 hover:bg-[#f0eee8] hover:text-[#1a1917]"
-          >
-            <ArrowLeft className="h-4 w-4" strokeWidth={1.5} />
-            <span className="hidden sm:inline">{dict.backToDashboard}</span>
-          </button>
-
-          <span
-            aria-hidden="true"
-            className="h-4 w-px bg-[rgba(26,25,23,0.12)]"
-          />
-
-          <div className="flex items-center gap-2">
-            <svg
-              width="20"
-              height="20"
-              viewBox="0 0 20 20"
-              fill="none"
-              aria-hidden="true"
-              className="shrink-0 text-[#1a1917]"
-            >
-              <rect
-                x="2.5"
-                y="2"
-                width="15"
-                height="16"
-                rx="2"
-                stroke="currentColor"
-                strokeWidth="1.5"
-              />
-              <line
-                x1="5.5"
-                y1="6.5"
-                x2="14.5"
-                y2="6.5"
-                stroke="currentColor"
-                strokeWidth="1.5"
-                strokeLinecap="round"
-              />
-              <line
-                x1="5.5"
-                y1="10"
-                x2="11.5"
-                y2="10"
-                stroke="currentColor"
-                strokeWidth="1.5"
-                strokeLinecap="round"
-              />
-              <rect
-                x="12"
-                y="12.5"
-                width="2.5"
-                height="2.5"
-                rx="0.5"
-                fill="#0e5a38"
-              />
-            </svg>
-            <span className="truncate text-[15px] font-medium text-[#1a1917]">
-              {dict.appName}
-            </span>
-          </div>
-
-          <span
-            aria-hidden="true"
-            className="hidden h-4 w-px bg-[rgba(26,25,23,0.12)] 2xl:block"
-          />
-
-          <div className="hidden items-center gap-2 font-mono text-xs tabular-nums text-[#76726a] 2xl:flex">
-            <span>
-              {dict.classShort} {paper.header.classLevel}
-            </span>
-            <span aria-hidden="true">·</span>
-            <span>
-              {paper.questions.length} {dict.itemsUnit}
-            </span>
-            <span aria-hidden="true">·</span>
-            <span>
-              {totalCalculatedMarks} {dict.marksUnit}
-            </span>
-          </div>
-        </div>
-
-        {/* Center: Paper Language & Format Switchers */}
-        <div className="hidden items-center gap-2 lg:flex">
-          <div
-            className="inline-flex h-8 items-center rounded-lg bg-[#f0eee8] p-0.5"
-            role="group"
-            aria-label="Exam paper language"
-          >
-            {(
-              [
-                { code: "bn", label: "বাংলা" },
-                { code: "en", label: "English" },
-                { code: "ar", label: "العربية" },
-              ] as const
-            ).map((item) => (
+        <div className="flex h-dvh flex-col overflow-hidden bg-[#eceae4] text-[#1a1917]">
+          {/* Single-Row 56px Top Bar — Clean, Quiet, Zero Sidebar Clutter */}
+          <header className="no-print flex min-h-14 shrink-0 items-center justify-between gap-3 border-b border-[rgba(26,25,23,0.09)] bg-white px-4">
+            <div className="flex min-w-0 items-center gap-2.5">
               <button
-                key={item.code}
                 type="button"
-                onClick={() => handleLanguageSwitch(item.code)}
-                className={`h-7 rounded-[6px] px-2.5 text-xs font-medium transition-colors duration-150 ${
-                  paper.language === item.code
-                    ? "bg-white text-[#1a1917] shadow-[0_1px_2px_rgba(26,25,23,0.08)]"
-                    : "text-[#54514b] hover:text-[#1a1917]"
-                }`}
+                onClick={() => setView("dashboard")}
+                className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg px-2 text-xs font-medium text-[#54514b] transition-colors duration-150 hover:bg-[#f0eee8] hover:text-[#1a1917]"
               >
-                {item.label}
+                <ArrowLeft className="h-4 w-4" strokeWidth={1.5} />
+                <span className="hidden sm:inline">{dict.backToDashboard}</span>
               </button>
-            ))}
-          </div>
 
-          <div
-            className="inline-flex h-8 items-center rounded-lg bg-[#f0eee8] p-0.5"
-            role="group"
-            aria-label="Exam format"
-          >
-            {(
-              [
-                { id: "srijonshil", label: dict.formatSrijonshil },
-                { id: "mcq", label: dict.formatMcq },
-                { id: "written", label: dict.formatWritten },
-              ] as const
-            ).map((fmt) => (
-              <button
-                key={fmt.id}
-                type="button"
-                onClick={() => handleFormatSwitch(fmt.id)}
-                className={`h-7 rounded-[6px] px-2.5 text-xs font-medium transition-colors duration-150 ${
-                  paper.format === fmt.id
-                    ? "bg-white text-[#1a1917] shadow-[0_1px_2px_rgba(26,25,23,0.08)]"
-                    : "text-[#54514b] hover:text-[#1a1917]"
-                }`}
-              >
-                {fmt.label}
-              </button>
-            ))}
-          </div>
-        </div>
+              <span
+                aria-hidden="true"
+                className="h-4 w-px bg-[rgba(26,25,23,0.12)]"
+              />
 
-        {/* Right: Tools, UI Locale Switcher (EN/বাংলা), Account, Primary Export */}
-        <div className="flex items-center gap-1">
-          <button
-            type="button"
-            onClick={() => setVoiceOpen(true)}
-            className="inline-flex h-8 items-center gap-1.5 rounded-lg px-2 text-xs font-medium text-[#54514b] transition-colors duration-150 hover:bg-[#f0eee8] hover:text-[#1a1917]"
-          >
-            <Mic className="h-4 w-4 text-[#76726a]" strokeWidth={1.5} />
-            <span className="hidden xl:inline">{dict.voice}</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setOcrOpen(true)}
-            className="inline-flex h-8 items-center gap-1.5 rounded-lg px-2 text-xs font-medium text-[#54514b] transition-colors duration-150 hover:bg-[#f0eee8] hover:text-[#1a1917]"
-          >
-            <Camera className="h-4 w-4 text-[#76726a]" strokeWidth={1.5} />
-            <span className="hidden xl:inline">{dict.scanOcr}</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setTemplatesOpen(true)}
-            className="inline-flex h-8 items-center gap-1.5 rounded-lg px-2 text-xs font-medium text-[#54514b] transition-colors duration-150 hover:bg-[#f0eee8] hover:text-[#1a1917]"
-          >
-            <BookMarked className="h-4 w-4 text-[#76726a]" strokeWidth={1.5} />
-            <span className="hidden xl:inline">{dict.templates}</span>
-          </button>
-
-          {/* Website Interface Language Toggle (EN / বাংলা) */}
-          <button
-            type="button"
-            onClick={() =>
-              handleToggleUiLocale(uiLocale === "en" ? "bn" : "en")
-            }
-            title="Switch interface language (English / বাংলা)"
-            className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[rgba(26,25,23,0.1)] bg-[#f5f4f0] px-2 text-xs font-medium text-[#1a1917] transition-colors duration-150 hover:bg-[#eae8e1]"
-          >
-            <Globe className="h-3.5 w-3.5 text-[#76726a]" strokeWidth={1.5} />
-            <span>{uiLocale === "en" ? "বাংলা" : "EN"}</span>
-          </button>
-
-          {/* User Account / Auth Button */}
-          {user ? (
-            <button
-              type="button"
-              onClick={() => setAccountOpen(true)}
-              className="inline-flex h-8 items-center gap-2 rounded-lg border border-[rgba(26,25,23,0.12)] bg-white px-2.5 text-xs font-medium text-[#1a1917] transition-colors duration-150 hover:bg-[#f0eee8]"
-            >
-              <span className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-[#1a1917] font-mono text-[10px] font-medium text-white">
-                {user.profile.fullName.charAt(0).toUpperCase()}
+              <span className="truncate text-sm font-medium text-[#1a1917]">
+                <bdi>{paper.header.subject || dict.appName}</bdi>
               </span>
-              <span className="hidden max-w-24 truncate sm:inline">
-                {user.profile.fullName}
-              </span>
-            </button>
-          ) : (
-            <button
-              type="button"
-              onClick={() => {
-                setAuthInitialMode("login");
-                setAuthOpen(true);
-              }}
-              className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[rgba(26,25,23,0.12)] bg-white px-2.5 text-xs font-medium text-[#1a1917] transition-colors duration-150 hover:bg-[#f0eee8]"
-            >
-              <User className="h-3.5 w-3.5 text-[#76726a]" strokeWidth={1.5} />
-              <span>{dict.signIn}</span>
-            </button>
-          )}
 
-          <button
-            type="button"
-            onClick={() => setExportOpen(true)}
-            className="ms-1 inline-flex h-8 items-center gap-1.5 rounded-lg bg-[#0e5a38] px-3 text-xs font-medium text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.12)] transition-colors duration-150 hover:bg-[#0a462b] active:scale-[0.98]"
-          >
-            <Download className="h-4 w-4 text-white/90" strokeWidth={1.5} />
-            <span>{dict.export}</span>
-          </button>
-        </div>
-      </header>
-
-      {/* Mobile Language & Format Bar */}
-      <div className="no-print flex items-center justify-between gap-2 border-b border-[rgba(26,25,23,0.09)] bg-[#f5f4f0] px-4 py-2 lg:hidden">
-        <div className="inline-flex h-8 items-center rounded-lg bg-[#e8e6df] p-0.5">
-          {(
-            [
-              { code: "bn", label: "বাংলা" },
-              { code: "en", label: "EN" },
-              { code: "ar", label: "العربية" },
-            ] as const
-          ).map((item) => (
-            <button
-              key={item.code}
-              type="button"
-              onClick={() => handleLanguageSwitch(item.code)}
-              className={`h-7 rounded-[6px] px-2 text-xs font-medium transition-colors duration-150 ${
-                paper.language === item.code
-                  ? "bg-white text-[#1a1917]"
-                  : "text-[#54514b]"
-              }`}
-            >
-              {item.label}
-            </button>
-          ))}
-        </div>
-        <div className="inline-flex h-8 items-center rounded-lg bg-[#e8e6df] p-0.5">
-          {(
-            [
-              { id: "srijonshil", label: dict.formatSrijonshil },
-              { id: "mcq", label: dict.formatMcq },
-              { id: "written", label: dict.formatWritten },
-            ] as const
-          ).map((fmt) => (
-            <button
-              key={fmt.id}
-              type="button"
-              onClick={() => handleFormatSwitch(fmt.id)}
-              className={`h-7 rounded-[6px] px-2 text-xs font-medium transition-colors duration-150 ${
-                paper.format === fmt.id
-                  ? "bg-white text-[#1a1917]"
-                  : "text-[#54514b]"
-              }`}
-            >
-              {fmt.label}
-            </button>
-          ))}
-        </div>
-      </div>
-
-      {/* Main Split-Pane Desk */}
-      <div className="grid min-h-0 flex-1 grid-cols-1 lg:grid-cols-[440px_1fr] xl:grid-cols-[480px_1fr]">
-        {/* Left Pane: Calm Typesetting Inspector */}
-        <aside className="no-print flex min-h-0 flex-col border-e border-[rgba(26,25,23,0.09)] bg-[#f5f4f0]">
-          {/* Sub-navigation tabs */}
-          <div className="flex h-11 shrink-0 items-center justify-between border-b border-[rgba(26,25,23,0.09)] bg-[#f5f4f0] px-4">
-            <div className="flex h-full items-center gap-5" role="tablist">
-              <button
-                type="button"
-                role="tab"
-                aria-selected={activeTab === "questions"}
-                onClick={() => setActiveTab("questions")}
-                className={`relative flex h-full items-center gap-2 text-sm font-medium transition-colors duration-150 ${
-                  activeTab === "questions"
-                    ? "text-[#1a1917]"
-                    : "text-[#76726a] hover:text-[#1a1917]"
-                }`}
-              >
-                <span>{dict.questionsTab}</span>
-                <span className="font-mono text-xs tabular-nums text-[#76726a]">
-                  {paper.questions.length}
+              <div className="hidden items-center gap-2 font-mono text-xs tabular-nums text-[#76726a] xl:flex">
+                <span>
+                  {dict.classShort} {paper.header.classLevel}
                 </span>
-                {activeTab === "questions" && (
-                  <span className="absolute inset-x-0 bottom-0 h-0.5 bg-[#0e5a38]" />
+                <span>·</span>
+                <span>
+                  {paper.questions.length} {dict.itemsUnit}
+                </span>
+                <span>·</span>
+                <span>
+                  {totalCalculatedMarks} {dict.marksUnit}
+                </span>
+                {user && (
+                  <>
+                    <span>·</span>
+                    <span>
+                      {syncState === "saving"
+                        ? "Saving..."
+                        : dict.syncedToAccount}
+                    </span>
+                  </>
                 )}
-              </button>
-
-              <button
-                type="button"
-                role="tab"
-                aria-selected={activeTab === "header"}
-                onClick={() => setActiveTab("header")}
-                className={`relative flex h-full items-center text-sm font-medium transition-colors duration-150 ${
-                  activeTab === "header"
-                    ? "text-[#1a1917]"
-                    : "text-[#76726a] hover:text-[#1a1917]"
-                }`}
-              >
-                <span>{dict.headerStyleTab}</span>
-                {activeTab === "header" && (
-                  <span className="absolute inset-x-0 bottom-0 h-0.5 bg-[#0e5a38]" />
-                )}
-              </button>
+              </div>
             </div>
 
-            <div className="flex items-center gap-2">
-              {user && (
-                <span className="hidden font-mono text-[11px] text-[#76726a] sm:inline">
-                  {syncState === "saving" ? "Saving..." : dict.syncedToAccount}
-                </span>
+            {/* Center: Paper Language & Format Switchers */}
+            <div className="hidden items-center gap-2 lg:flex">
+              <div
+                className="inline-flex h-8 items-center rounded-lg bg-[#f0eee8] p-0.5"
+                role="group"
+                aria-label="Exam paper language"
+              >
+                {(
+                  [
+                    { code: "bn", label: "বাংলা" },
+                    { code: "en", label: "English" },
+                    { code: "ar", label: "العربية" },
+                  ] as const
+                ).map((item) => (
+                  <button
+                    key={item.code}
+                    type="button"
+                    onClick={() => handleLanguageSwitch(item.code)}
+                    className={`h-7 rounded-[6px] px-2.5 text-xs font-medium transition-colors duration-150 ${
+                      paper.language === item.code
+                        ? "bg-white text-[#1a1917] shadow-[0_1px_2px_rgba(26,25,23,0.08)]"
+                        : "text-[#54514b] hover:text-[#1a1917]"
+                    }`}
+                  >
+                    {item.label}
+                  </button>
+                ))}
+              </div>
+
+              <div
+                className="inline-flex h-8 items-center rounded-lg bg-[#f0eee8] p-0.5"
+                role="group"
+                aria-label="Exam format"
+              >
+                {(
+                  [
+                    { id: "srijonshil", label: dict.formatSrijonshil },
+                    { id: "mcq", label: dict.formatMcq },
+                    { id: "written", label: dict.formatWritten },
+                  ] as const
+                ).map((fmt) => (
+                  <button
+                    key={fmt.id}
+                    type="button"
+                    onClick={() => handleFormatSwitch(fmt.id)}
+                    className={`h-7 rounded-[6px] px-2.5 text-xs font-medium transition-colors duration-150 ${
+                      paper.format === fmt.id
+                        ? "bg-white text-[#1a1917] shadow-[0_1px_2px_rgba(26,25,23,0.08)]"
+                        : "text-[#54514b] hover:text-[#1a1917]"
+                    }`}
+                  >
+                    {fmt.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Right: Templates, UI Locale, Account, Export */}
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => setTemplatesOpen(true)}
+                className="inline-flex h-8 items-center gap-1.5 rounded-lg px-2.5 text-xs font-medium text-[#54514b] transition-colors duration-150 hover:bg-[#f0eee8] hover:text-[#1a1917]"
+              >
+                <BookMarked
+                  className="h-4 w-4 text-[#76726a]"
+                  strokeWidth={1.5}
+                />
+                <span className="hidden sm:inline">{dict.templates}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() =>
+                  handleToggleUiLocale(uiLocale === "en" ? "bn" : "en")
+                }
+                title="Switch interface language (English / বাংলা)"
+                className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[rgba(26,25,23,0.1)] bg-[#f5f4f0] px-2 text-xs font-medium text-[#1a1917] transition-colors duration-150 hover:bg-[#eae8e1]"
+              >
+                <Globe
+                  className="h-3.5 w-3.5 text-[#76726a]"
+                  strokeWidth={1.5}
+                />
+                <span>{uiLocale === "en" ? "বাংলা" : "EN"}</span>
+              </button>
+
+              {user ? (
+                <button
+                  type="button"
+                  onClick={() => setAccountOpen(true)}
+                  className="inline-flex h-8 items-center gap-2 rounded-lg border border-[rgba(26,25,23,0.12)] bg-white px-2.5 text-xs font-medium text-[#1a1917] transition-colors duration-150 hover:bg-[#f0eee8]"
+                >
+                  <span className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-[#1a1917] font-mono text-[10px] font-medium text-white">
+                    {user.profile.fullName.charAt(0).toUpperCase()}
+                  </span>
+                  <span className="hidden max-w-24 truncate md:inline">
+                    {user.profile.fullName}
+                  </span>
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAuthInitialMode("login");
+                    setAuthOpen(true);
+                  }}
+                  className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[rgba(26,25,23,0.12)] bg-white px-2.5 text-xs font-medium text-[#1a1917] transition-colors duration-150 hover:bg-[#f0eee8]"
+                >
+                  <User
+                    className="h-3.5 w-3.5 text-[#76726a]"
+                    strokeWidth={1.5}
+                  />
+                  <span>{dict.signIn}</span>
+                </button>
               )}
+
               <button
                 type="button"
-                onClick={() => {
-                  const fresh = clonePaper(PRESET_BANGLA_SRIJONSHIL);
-                  setPaper(fresh);
-                  setSelectedQuestionId(fresh.questions[0]?.id ?? null);
-                  showToast("Reset to default Bangla Srijonshil paper");
-                }}
-                className="inline-flex h-7 items-center gap-1.5 rounded-md px-2 text-xs font-medium text-[#76726a] transition-colors duration-150 hover:bg-[#e8e6df] hover:text-[#1a1917]"
+                onClick={() => setExportOpen(true)}
+                className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-[#0e5a38] px-3.5 text-xs font-medium text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.12)] transition-colors duration-150 hover:bg-[#0a462b] active:scale-[0.98]"
               >
-                <RotateCcw className="h-3.5 w-3.5" strokeWidth={1.5} />
-                <span>{dict.reset}</span>
+                <Download
+                  className="h-4 w-4 text-white/90"
+                  strokeWidth={1.5}
+                />
+                <span>{dict.export}</span>
               </button>
             </div>
+          </header>
+
+          {/* FULL-CANVAS DIRECT A4 PAPER EDITOR (NO SEPARATE SIDEBAR) */}
+          <div className="min-h-0 flex-1 overflow-hidden">
+            <DirectPaperEditor
+              paper={paper}
+              dict={dict}
+              zoom={zoom}
+              onZoomChange={setZoom}
+              previewImposition={imposition}
+              onPreviewImpositionChange={setImposition}
+              selectedQuestionId={selectedQuestionId}
+              onSelectQuestion={setSelectedQuestionId}
+              onUpdateHeader={updateHeader}
+              onUpdateQuestion={handleUpdateQuestion}
+              onDeleteQuestion={handleDeleteQuestion}
+              onDuplicateQuestion={handleDuplicateQuestion}
+              onMoveQuestion={handleMoveQuestion}
+              onAddSrijonshil={(st: StimulusType) =>
+                addQuestion(createEmptySrijonshil(paper.language, st))
+              }
+              onAddShortQuestion={() => {
+                const sh = createEmptyShortQuestion(paper.language);
+                const hasShort = paper.questions.some(
+                  (q) => q.kind === "short"
+                );
+                if (!hasShort) {
+                  sh.sectionTitle = getPaperStrings(
+                    paper.language
+                  ).shortSectionDefault;
+                }
+                addQuestion(sh);
+              }}
+              onAddMcq={(type) =>
+                addQuestion(createEmptyMcq(paper.language, type))
+              }
+              onAddWritten={() =>
+                addQuestion(createEmptyWritten(paper.language))
+              }
+              onOpenVoiceForQuestion={(qId) => {
+                setSelectedQuestionId(qId);
+                setVoiceOpen(true);
+              }}
+              onOpenOcrForQuestion={(qId) => {
+                setSelectedQuestionId(qId);
+                setOcrTargetQuestionId(qId);
+                setOcrOpen(true);
+              }}
+              onToggleAnswerKey={() =>
+                updateStyle({ showAnswerKey: !paper.style.showAnswerKey })
+              }
+              onOpenPageSetup={() => setPageSetupOpen(true)}
+            />
           </div>
 
-          <div className="flex-1 overflow-y-auto p-4">
-            {activeTab === "header" ? (
-              <HeaderEditor
-                paper={paper}
-                dict={dict}
-                onUpdateHeader={updateHeader}
-                onUpdateStyle={updateStyle}
-              />
-            ) : (
-              <QuestionListEditor
-                paper={paper}
-                dict={dict}
-                selectedQuestionId={selectedQuestionId}
-                onSelectQuestion={setSelectedQuestionId}
-                onUpdateQuestion={handleUpdateQuestion}
-                onDeleteQuestion={handleDeleteQuestion}
-                onDuplicateQuestion={handleDuplicateQuestion}
-                onMoveQuestion={handleMoveQuestion}
-                onAddSrijonshil={(st: StimulusType) =>
-                  addQuestion(createEmptySrijonshil(paper.language, st))
-                }
-                onAddShortQuestion={() => {
-                  const sh = createEmptyShortQuestion(paper.language);
-                  const hasShort = paper.questions.some((q) => q.kind === "short");
-                  if (!hasShort) {
-                    sh.sectionTitle = getPaperStrings(
-                      paper.language
-                    ).shortSectionDefault;
-                  }
-                  addQuestion(sh);
-                }}
-                onAddMcq={(type) =>
-                  addQuestion(createEmptyMcq(paper.language, type))
-                }
-                onAddWritten={() => addQuestion(createEmptyWritten(paper.language))}
-                onOpenVoiceForQuestion={(qId) => {
-                  setSelectedQuestionId(qId);
-                  setVoiceOpen(true);
-                }}
-              />
-            )}
-          </div>
-        </aside>
-
-        {/* Right Pane: Drafting Pasteboard & Live A4 Sheet */}
-        <div className="min-h-0 overflow-hidden">
-          <PaperPreview
+          <PageSetupModal
+            open={pageSetupOpen}
+            onClose={() => setPageSetupOpen(false)}
             paper={paper}
             dict={dict}
-            zoom={zoom}
-            onZoomChange={setZoom}
-            previewImposition={imposition}
-            onPreviewImpositionChange={setImposition}
-            selectedQuestionId={selectedQuestionId}
-            onSelectQuestion={handleSelectQuestionFromPreview}
             onUpdateHeader={updateHeader}
-            onToggleAnswerKey={() =>
-              updateStyle({ showAnswerKey: !paper.style.showAnswerKey })
-            }
+            onUpdateStyle={updateStyle}
+          />
+
+          <VoiceDictationModal
+            open={voiceOpen}
+            onClose={() => setVoiceOpen(false)}
+            dict={dict}
+            language={paper.language}
+            format={paper.format}
+            targetQuestion={targetQuestion}
+            geminiApiKey={geminiApiKey}
+            onInsertText={handleVoiceInsert}
+          />
+
+          <OcrModal
+            open={ocrOpen}
+            onClose={() => {
+              setOcrOpen(false);
+              setOcrTargetQuestionId(null);
+            }}
+            dict={dict}
+            language={paper.language}
+            format={paper.format}
+            geminiApiKey={geminiApiKey}
+            onSaveGeminiApiKey={handleSaveGeminiKey}
+            onInsertQuestions={handleOcrInsert}
+          />
+
+          <TemplatesModal
+            open={templatesOpen}
+            onClose={() => setTemplatesOpen(false)}
+            dict={dict}
+            currentPaper={paper}
+            customTemplates={customTemplates}
+            onSaveTemplate={handleSaveTemplate}
+            onLoadTemplate={handleLoadTemplate}
+            onDeleteTemplate={handleDeleteTemplate}
+            onImportPaperJson={(imported) => {
+              setPaper(imported);
+              setSelectedQuestionId(imported.questions[0]?.id ?? null);
+              showToast("Imported exam paper JSON");
+            }}
+          />
+
+          <ExportModal
+            open={exportOpen}
+            onClose={() => setExportOpen(false)}
+            dict={dict}
+            paper={paper}
+            imposition={imposition}
+            onImpositionChange={setImposition}
           />
         </div>
-      </div>
-
-      {/* Modals */}
-      <VoiceDictationModal
-        open={voiceOpen}
-        onClose={() => setVoiceOpen(false)}
-        dict={dict}
-        language={paper.language}
-        format={paper.format}
-        targetQuestion={targetQuestion}
-        geminiApiKey={geminiApiKey}
-        onInsertText={handleVoiceInsert}
-      />
-
-      <OcrModal
-        open={ocrOpen}
-        onClose={() => setOcrOpen(false)}
-        dict={dict}
-        language={paper.language}
-        format={paper.format}
-        geminiApiKey={geminiApiKey}
-        onSaveGeminiApiKey={handleSaveGeminiKey}
-        onInsertQuestions={handleOcrInsert}
-      />
-
-      <TemplatesModal
-        open={templatesOpen}
-        onClose={() => setTemplatesOpen(false)}
-        dict={dict}
-        currentPaper={paper}
-        customTemplates={customTemplates}
-        onSaveTemplate={handleSaveTemplate}
-        onLoadTemplate={handleLoadTemplate}
-        onDeleteTemplate={handleDeleteTemplate}
-        onImportPaperJson={(imported) => {
-          setPaper(imported);
-          setSelectedQuestionId(imported.questions[0]?.id ?? null);
-          showToast("Imported exam paper JSON");
-        }}
-      />
-
-      <ExportModal
-        open={exportOpen}
-        onClose={() => setExportOpen(false)}
-        dict={dict}
-        paper={paper}
-        imposition={imposition}
-        onImpositionChange={setImposition}
-      />
-    </div>
       )}
 
       <AuthModal

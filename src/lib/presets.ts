@@ -34,30 +34,19 @@ export function createEmptySrijonshil(
     id: createId("cq"),
     kind: "srijonshil",
     stimulusType,
-    stimulusText:
-      stimulusType === "poem"
-        ? lang === "bn"
-          ? "এখানে কবিতাংশ (উদ্দীপক) লিখুন...\nদ্বিতীয় চরণ এখানে লিখুন।"
-          : lang === "ar"
-          ? "اكتب أبيات الشعر هنا...\nالشطر الثاني هنا."
-          : "Enter poem stanza here...\nSecond line of the stanza."
-        : lang === "bn"
-        ? "এখানে উদ্দীপক অনুচ্ছেদ লিখুন..."
-        : lang === "ar"
-        ? "اكتب نص المحفز (الفقرة) هنا..."
-        : "Write the stimulus passage here...",
+    stimulusText: "",
     stimulusTable:
       stimulusType === "table"
         ? {
             headers:
               lang === "bn"
-                ? ["ক্রমিক", "উপাদান / বিষয়", "মান / বৈশিষ্ট্য"]
+                ? ["বিষয়", "তথ্য ১", "তথ্য ২"]
                 : lang === "ar"
-                ? ["الرقم", "العنصر", "القيمة / الصفة"]
-                : ["Sl.", "Item / Element", "Value / Property"],
+                ? ["البيان", "القيمة ١", "القيمة ٢"]
+                : ["Item", "Column 1", "Column 2"],
             rows: [
-              ["১", "", ""],
-              ["২", "", ""],
+              ["", "", ""],
+              ["", "", ""],
             ],
           }
         : undefined,
@@ -70,16 +59,12 @@ export function createEmptySrijonshil(
   };
 }
 
-export function createEmptyShortQuestion(lang: ExamLanguage): ShortQuestion {
+export function createEmptyShortQuestion(_lang: ExamLanguage): ShortQuestion {
+  void _lang;
   return {
     id: createId("sh"),
     kind: "short",
-    text:
-      lang === "bn"
-        ? "সংক্ষিপ্ত প্রশ্নটি এখানে লিখুন?"
-        : lang === "ar"
-        ? "اكتب السؤال القصير هنا؟"
-        : "Enter short question here?",
+    text: "",
     marks: 2,
   };
 }
@@ -94,12 +79,7 @@ export function createEmptyMcq(
       id: createId("mcq"),
       kind: "mcq",
       mcqType: "roman",
-      stem:
-        lang === "bn"
-          ? "বহুপদী সমাপ্তিসূচক প্রশ্নটি এখানে লিখুন—"
-          : lang === "ar"
-          ? "اقرأ العبارات التالية:"
-          : "Consider the following statements:",
+      stem: "",
       romanStatements: ["", "", ""],
       romanPrompt: s.romanPromptDefault,
       options:
@@ -116,29 +96,20 @@ export function createEmptyMcq(
     id: createId("mcq"),
     kind: "mcq",
     mcqType: "standard",
-    stem:
-      lang === "bn"
-        ? "প্রশ্নটি এখানে লিখুন?"
-        : lang === "ar"
-        ? "اكتب السؤال هنا؟"
-        : "Enter your multiple choice question?",
+    stem: "",
     options: ["", "", "", ""],
     correctIndex: 0,
     marks: 1,
   };
 }
 
-export function createEmptyWritten(lang: ExamLanguage): WrittenQuestion {
+export function createEmptyWritten(_lang: ExamLanguage): WrittenQuestion {
+  void _lang;
   return {
     id: createId("wr"),
     kind: "written",
     category: "essay",
-    prompt:
-      lang === "bn"
-        ? "প্রশ্নটি এখানে লিখুন।"
-        : lang === "ar"
-        ? "اكتب السؤال المقالي هنا."
-        : "Write your essay or composition prompt here.",
+    prompt: "",
     subItems: [],
     hasOrOption: false,
     orPrompt: "",

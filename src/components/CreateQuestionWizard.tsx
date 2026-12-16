@@ -66,100 +66,121 @@ function cloneQuestions(qs: ExamQuestion[]): ExamQuestion[] {
 }
 
 const STARTER_TEMPLATES: StarterTemplateCard[] = [
-  // CQ / Srijonshil templates
+  // CQ / Srijonshil templates (Skeleton default first!)
   {
-    id: "cq-board-full",
+    id: "cq-skeleton-3",
     format: "srijonshil",
-    title: "NCTB Board Srijonshil + গ-বিভাগ Short",
-    subtitle: "Passage, Poem, and Table stimuli with (ক–ঘ) marks + short questions",
-    badge: "3 CQ + 3 Short",
-    buildQuestions: () => cloneQuestions(PRESET_BANGLA_SRIJONSHIL.questions),
-  },
-  {
-    id: "cq-science-skeleton",
-    format: "srijonshil",
-    title: "Science / Math CQ Skeleton",
-    subtitle: "Ready-to-fill Passage CQ, Table CQ, and Short section headings",
-    badge: "2 CQ + 2 Short",
+    title: "Blank Srijonshil Skeleton (3 CQ + Short)",
+    subtitle: "Clean blank Passage, Poem, and Table slots with (ক–ঘ) & + Voice/Image tools",
+    badge: "Skeleton",
     buildQuestions: (lang) => [
-      createEmptySrijonshil(lang, "passage"),
+      {
+        ...createEmptySrijonshil(lang, "passage"),
+        sectionTitle:
+          lang === "bn"
+            ? "ক-বিভাগ (সৃজনশীল প্রশ্ন)"
+            : lang === "ar"
+            ? "القسم أ (الأسئلة الإبداعية)"
+            : "Part A (Creative Questions)",
+      },
+      createEmptySrijonshil(lang, "poem"),
       createEmptySrijonshil(lang, "table"),
-      createEmptyShortQuestion(lang),
+      {
+        ...createEmptyShortQuestion(lang),
+        sectionTitle:
+          lang === "bn"
+            ? "গ-বিভাগ (সংক্ষিপ্ত প্রশ্ন)"
+            : lang === "ar"
+            ? "القسم ج (الأسئلة القصيرة)"
+            : "Part C (Short Questions)",
+      },
       createEmptyShortQuestion(lang),
     ],
   },
   {
+    id: "cq-blank",
+    format: "srijonshil",
+    title: "Single Blank Srijonshil Slot",
+    subtitle: "Start minimal with 1 empty passage stimulus and (ক–ঘ) skeleton",
+    badge: "1 Blank CQ",
+    buildQuestions: (lang) => [createEmptySrijonshil(lang, "passage")],
+  },
+  {
+    id: "cq-board-full",
+    format: "srijonshil",
+    title: "Sample: NCTB Bangla Srijonshil",
+    subtitle: "Pre-filled Bangla Passage, Poem, Table & Short question example",
+    badge: "Sample",
+    buildQuestions: () => cloneQuestions(PRESET_BANGLA_SRIJONSHIL.questions),
+  },
+  {
     id: "cq-madrasah-ar",
     format: "srijonshil",
-    title: "Madrasah Arabic RTL Srijonshil",
-    subtitle: "Arabic prose, poetry stanza, and grammar short questions",
+    title: "Sample: Madrasah Arabic RTL Srijonshil",
+    subtitle: "Pre-filled Arabic prose, poetry stanza, and grammar example",
     badge: "Arabic RTL",
     buildQuestions: () => cloneQuestions(PRESET_ARABIC_MADRASAH.questions),
   },
+  // MCQ templates (Skeleton default first!)
   {
-    id: "cq-blank",
-    format: "srijonshil",
-    title: "Blank Srijonshil Paper",
-    subtitle: "Start clean with 1 empty passage stimulus and (ক–ঘ) slots",
-    badge: "Blank",
-    buildQuestions: (lang) => [createEmptySrijonshil(lang, "passage")],
-  },
-  // MCQ templates
-  {
-    id: "mcq-board-bn",
+    id: "mcq-skeleton-6",
     format: "mcq",
-    title: "2-Column Bangla MCQ + Multi-Statement",
-    subtitle: "Standard (ক–ঘ), Roman (i, ii, iii), and Uddipok stimulus box",
-    badge: "10 MCQ",
-    buildQuestions: () => cloneQuestions(PRESET_BANGLA_MCQ.questions),
-  },
-  {
-    id: "mcq-english-science",
-    format: "mcq",
-    title: "English Version 2-Column Science MCQ",
-    subtitle: "Physics / Science 2-column MCQ with stem box & Roman items",
-    badge: "6 MCQ",
-    buildQuestions: () => cloneQuestions(PRESET_ENGLISH_SCIENCE_MCQ.questions),
-  },
-  {
-    id: "mcq-blank",
-    format: "mcq",
-    title: "Blank 2-Column MCQ Sheet",
-    subtitle: "2 standard MCQs + 1 multi-statement (i, ii, iii) ready to edit",
-    badge: "Blank",
+    title: "Blank 2-Column MCQ Skeleton (6 Slots)",
+    subtitle: "Clean 2-column grid with standard (ক–ঘ) & Roman (i, ii, iii) slots",
+    badge: "Skeleton",
     buildQuestions: (lang) => [
+      createEmptyMcq(lang, "standard"),
+      createEmptyMcq(lang, "standard"),
+      createEmptyMcq(lang, "roman"),
       createEmptyMcq(lang, "standard"),
       createEmptyMcq(lang, "standard"),
       createEmptyMcq(lang, "roman"),
     ],
   },
-  // Written templates
+  {
+    id: "mcq-board-bn",
+    format: "mcq",
+    title: "Sample: Bangla 2-Column ICT MCQ",
+    subtitle: "Pre-filled standard (ক–ঘ), Roman (i, ii, iii), and Uddipok box",
+    badge: "Sample",
+    buildQuestions: () => cloneQuestions(PRESET_BANGLA_MCQ.questions),
+  },
+  {
+    id: "mcq-english-science",
+    format: "mcq",
+    title: "Sample: English Version Science MCQ",
+    subtitle: "Pre-filled Physics 2-column MCQ with stem box & Roman items",
+    badge: "Sample",
+    buildQuestions: () => cloneQuestions(PRESET_ENGLISH_SCIENCE_MCQ.questions),
+  },
+  // Written templates (Skeleton default first!)
+  {
+    id: "written-skeleton",
+    format: "written",
+    title: "Blank Written Skeleton (3 Slots)",
+    subtitle: "Clean numbered prompts ready to write, dictate, or scan with OR toggles",
+    badge: "Skeleton",
+    buildQuestions: (lang) => [
+      createEmptyWritten(lang),
+      { ...createEmptyWritten(lang), hasOrOption: true },
+      createEmptyWritten(lang),
+    ],
+  },
   {
     id: "written-bn-2nd",
     format: "written",
-    title: "বাংলা ২য় পত্র (নির্মিতি রচনামূলক)",
-    subtitle: "Summary, Letter/Application with OR, Report, and Essay hints",
-    badge: "4 Written",
+    title: "Sample: বাংলা ২য় পত্র (নির্মিতি)",
+    subtitle: "Pre-filled Summary, Letter/Application with OR, Report & Essay",
+    badge: "Sample",
     buildQuestions: () => cloneQuestions(PRESET_BANGLA_WRITTEN.questions),
   },
   {
     id: "written-en-1st",
     format: "written",
-    title: "English Writing Test",
-    subtitle: "Paragraph hints, Application/Letter OR choice, Summary & Report",
-    badge: "4 Written",
+    title: "Sample: English Writing Test",
+    subtitle: "Pre-filled Paragraph, Application OR Letter, Summary & Report",
+    badge: "Sample",
     buildQuestions: () => cloneQuestions(PRESET_ENGLISH_WRITTEN.questions),
-  },
-  {
-    id: "written-blank",
-    format: "written",
-    title: "Blank Written Paper",
-    subtitle: "Two clean written prompts ready for essays, grammar, or reports",
-    badge: "Blank",
-    buildQuestions: (lang) => [
-      createEmptyWritten(lang),
-      createEmptyWritten(lang),
-    ],
   },
 ];
 
@@ -206,7 +227,7 @@ export function CreateQuestionWizard({
   // Step 2 state: Format & Starter Template
   const [format, setFormat] = useState<ExamFormat>("srijonshil");
   const [selectedTemplateId, setSelectedTemplateId] =
-    useState<string>("cq-board-full");
+    useState<string>("cq-skeleton-3");
 
   const selectedProfileTemplate: ProfileTemplate | undefined =
     profileTemplates.find((t) => t.id === selectedProfileTplId);

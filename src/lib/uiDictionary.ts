@@ -207,6 +207,20 @@ export interface UiDictionary {
   welcomeHeadline: string;
   welcomeSubhead: string;
   startFreeAccount: string;
+  // Direct on-paper inline editor
+  writeAction: string;
+  imageAction: string;
+  voiceAction: string;
+  pageSetup: string;
+  clickToAddPassage: string;
+  clickToAddPoem: string;
+  clickToWriteQuestion: string;
+  clickToWriteSubQuestion: string;
+  clickToWriteOption: string;
+  clickToWriteStem: string;
+  clickToWriteStatement: string;
+  addQuestionSlot: string;
+  saveToAccount: string;
 }
 
 const EN: UiDictionary = {
@@ -410,6 +424,19 @@ const EN: UiDictionary = {
   welcomeSubhead:
     "Register your school once, pick a subject and CQ or MCQ template, and edit print-ready A4 papers in Bangla, English, or Arabic.",
   startFreeAccount: "Register school account",
+  writeAction: "Write",
+  imageAction: "Image OCR",
+  voiceAction: "Voice",
+  pageSetup: "Page setup",
+  clickToAddPassage: "Click to write passage stimulus (উদ্দীপক) or use + for Voice / Image",
+  clickToAddPoem: "Click to write poem lines (কবিতাংশ)",
+  clickToWriteQuestion: "Click to write question",
+  clickToWriteSubQuestion: "Write sub-question",
+  clickToWriteOption: "Option",
+  clickToWriteStem: "Click to write MCQ stem",
+  clickToWriteStatement: "Statement",
+  addQuestionSlot: "Add question to paper",
+  saveToAccount: "Save paper",
 };
 
 const BN: UiDictionary = {
@@ -613,6 +640,19 @@ const BN: UiDictionary = {
   welcomeSubhead:
     "একবার আপনার প্রতিষ্ঠানের তথ্য নিবন্ধন করুন, এরপর বিষয় ও সৃজনশীল বা MCQ টেমপ্লেট বেছে সরাসরি A4 প্রিন্ট-রেডি প্রশ্ন সম্পাদনা করুন।",
   startFreeAccount: "প্রতিষ্ঠান নিবন্ধন করুন",
+  writeAction: "লিখুন",
+  imageAction: "ছবি / OCR",
+  voiceAction: "ভয়েস",
+  pageSetup: "পৃষ্ঠা সেটআপ",
+  clickToAddPassage: "উদ্দীপক অনুচ্ছেদ লিখতে ক্লিক করুন বা + চেপে ভয়েস / ছবি ব্যবহার করুন",
+  clickToAddPoem: "কবিতাংশ লিখতে ক্লিক করুন",
+  clickToWriteQuestion: "প্রশ্ন লিখতে ক্লিক করুন",
+  clickToWriteSubQuestion: "উপ-প্রশ্ন লিখুন",
+  clickToWriteOption: "অপশন",
+  clickToWriteStem: "বহুনির্বাচনী প্রশ্ন লিখতে ক্লিক করুন",
+  clickToWriteStatement: "তথ্য",
+  addQuestionSlot: "নতুন প্রশ্ন যোগ করুন",
+  saveToAccount: "প্রশ্ন সংরক্ষণ",
 };
 
 export function getUiDict(locale: UiLocale): UiDictionary {
