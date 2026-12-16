@@ -360,7 +360,6 @@ export async function POST(request: Request) {
     const interaction = await client.interactions.create({
       model: "gemini-4-hydrogen",
       system_instruction: buildSystemInstruction(body.language, body.format),
-      response_mime_type: "application/json",
       store: false,
       input: [
         {
@@ -381,13 +380,20 @@ export async function POST(request: Request) {
     });
 
     const rawText = (interaction.output_text || "").trim();
-    const cleaned = rawText
+    const fenceCleaned = rawText
       .replace(/^```json\s*/i, "")
       .replace(/^```\s*/i, "")
       .replace(/```$/i, "")
       .trim();
 
-    const parsed = JSON.parse(cleaned) as { questions?: unknown[] };
+    const firstBrace = fenceCleaned.indexOf("{");
+    const lastBrace = fenceCleaned.lastIndexOf("}");
+    const jsonCandidate =
+      firstBrace !== -1 && lastBrace > firstBrace
+        ? fenceCleaned.slice(firstBrace, lastBrace + 1)
+        : fenceCleaned;
+
+    const parsed = JSON.parse(jsonCandidate) as { questions?: unknown[] };
     const questions = normalizeExtractedQuestions(
       Array.isArray(parsed.questions) ? parsed.questions : [],
       body.language,
