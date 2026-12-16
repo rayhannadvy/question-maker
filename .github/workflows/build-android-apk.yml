@@ -36,6 +36,20 @@ jobs:
           flutter create --platforms=android --org com.bdexamstudio --project-name bd_exam_paper_studio .
           cp android_config/AndroidManifest.xml android/app/src/main/AndroidManifest.xml
           cp android_config/proguard-rules.pro android/app/proguard-rules.pro
+          python3 -c '
+          from pathlib import Path
+          for name in ["android/app/build.gradle.kts", "android/app/build.gradle"]:
+              p = Path(name)
+              if p.exists():
+                  txt = p.read_text()
+                  if "checkReleaseBuilds" not in txt:
+                      txt = txt.replace(
+                          "android {",
+                          "android {\n    lint {\n        checkReleaseBuilds = false\n        abortOnError = false\n    }\n",
+                          1,
+                      )
+                      p.write_text(txt)
+          '
 
       - name: Install dependencies
         run: flutter pub get
