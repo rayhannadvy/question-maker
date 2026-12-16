@@ -35,11 +35,15 @@ export interface SavedUserPaper {
   updatedAt: string;
 }
 
+export type InstitutionType = "school" | "college" | "madrasah";
+
 export interface UserProfile {
   fullName: string;
   designation: string;
+  institutionType: InstitutionType;
   institutionName: string;
   institutionAddress: string;
+  eiin?: string;
   defaultClass: ClassLevel;
   defaultLanguage: ExamLanguage;
   uiLocale: UiLocale;

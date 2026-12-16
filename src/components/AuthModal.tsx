@@ -2,15 +2,16 @@
 
 import React, { useState } from "react";
 import { Loader2, LogIn, UserPlus } from "lucide-react";
-import type { PublicUser } from "@/types/user";
+import type { InstitutionType, PublicUser } from "@/types/user";
 import type { UiDictionary } from "@/lib/uiDictionary";
 import { ModalDialog } from "./ModalDialog";
 
 interface AuthModalProps {
   open: boolean;
+  initialMode?: "login" | "register";
   onClose: () => void;
   dict: UiDictionary;
-  onAuthenticated: (user: PublicUser) => void;
+  onAuthenticated: (user: PublicUser, isNewRegistration: boolean) => void;
 }
 
 const inputCls =
@@ -18,19 +19,33 @@ const inputCls =
 
 export function AuthModal({
   open,
+  initialMode = "login",
   onClose,
   dict,
   onAuthenticated,
 }: AuthModalProps) {
-  const [mode, setMode] = useState<"login" | "register">("login");
+  const [modeOverride, setModeOverride] = useState<"login" | "register" | null>(
+    null
+  );
+  const mode = modeOverride ?? initialMode;
+
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [fullName, setFullName] = useState("");
   const [designation, setDesignation] = useState("");
+  const [institutionType, setInstitutionType] =
+    useState<InstitutionType>("school");
   const [institutionName, setInstitutionName] = useState("");
   const [institutionAddress, setInstitutionAddress] = useState("");
+  const [eiin, setEiin] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  const handleClose = () => {
+    setModeOverride(null);
+    setErrorMsg(null);
+    onClose();
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -48,8 +63,10 @@ export function AuthModal({
               password,
               fullName,
               designation,
+              institutionType,
               institutionName,
               institutionAddress,
+              eiin,
             };
 
       const res = await fetch(endpoint, {
@@ -64,8 +81,9 @@ export function AuthModal({
         return;
       }
 
-      onAuthenticated(data.user);
+      onAuthenticated(data.user, mode === "register");
       setPassword("");
+      setModeOverride(null);
       onClose();
     } catch {
       setErrorMsg("Network error. Please try again.");
@@ -77,18 +95,17 @@ export function AuthModal({
   return (
     <ModalDialog
       open={open}
-      onClose={onClose}
+      onClose={handleClose}
       title={mode === "login" ? dict.authLoginTitle : dict.authRegisterTitle}
       subtitle={dict.authSubtitle}
       maxWidthClass="max-w-lg"
     >
       <div className="space-y-4">
-        {/* Mode Switcher */}
         <div className="inline-flex h-9 w-full items-center rounded-lg bg-[#f0eee8] p-0.5">
           <button
             type="button"
             onClick={() => {
-              setMode("login");
+              setModeOverride("login");
               setErrorMsg(null);
             }}
             className={`h-8 flex-1 rounded-[6px] text-xs font-medium transition-colors duration-150 ${
@@ -102,7 +119,7 @@ export function AuthModal({
           <button
             type="button"
             onClick={() => {
-              setMode("register");
+              setModeOverride("register");
               setErrorMsg(null);
             }}
             className={`h-8 flex-1 rounded-[6px] text-xs font-medium transition-colors duration-150 ${
@@ -155,50 +172,89 @@ export function AuthModal({
             </div>
           )}
 
-          <div>
-            <label
-              htmlFor="auth-email"
-              className="mb-1.5 block text-xs font-medium text-[#54514b]"
-            >
-              {dict.email}
-            </label>
-            <input
-              id="auth-email"
-              type="email"
-              required
-              autoComplete="email"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              placeholder="teacher@school.edu.bd"
-              className={inputCls}
-            />
-          </div>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div className={mode === "login" ? "sm:col-span-2" : ""}>
+              <label
+                htmlFor="auth-email"
+                className="mb-1.5 block text-xs font-medium text-[#54514b]"
+              >
+                {dict.email}
+              </label>
+              <input
+                id="auth-email"
+                type="email"
+                required
+                autoComplete="email"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                placeholder="teacher@school.edu.bd"
+                className={inputCls}
+              />
+            </div>
 
-          <div>
-            <label
-              htmlFor="auth-password"
-              className="mb-1.5 block text-xs font-medium text-[#54514b]"
-            >
-              {dict.password}
-            </label>
-            <input
-              id="auth-password"
-              type="password"
-              required
-              minLength={6}
-              autoComplete={mode === "login" ? "current-password" : "new-password"}
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              placeholder="Minimum 6 characters"
-              className={inputCls}
-            />
+            <div className={mode === "login" ? "sm:col-span-2" : ""}>
+              <label
+                htmlFor="auth-password"
+                className="mb-1.5 block text-xs font-medium text-[#54514b]"
+              >
+                {dict.password}
+              </label>
+              <input
+                id="auth-password"
+                type="password"
+                required
+                minLength={6}
+                autoComplete={
+                  mode === "login" ? "current-password" : "new-password"
+                }
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                placeholder="Minimum 6 characters"
+                className={inputCls}
+              />
+            </div>
           </div>
 
           {mode === "register" && (
-            <div className="space-y-3 rounded-xl border border-[rgba(26,25,23,0.09)] bg-[#f5f4f0] p-3.5">
-              <div className="text-xs font-medium text-[#54514b]">
-                {dict.institutionHeaderHeading}
+            <div className="space-y-3 rounded-xl border border-[rgba(26,25,23,0.1)] bg-[#f5f4f0] p-4">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-medium text-[#1a1917]">
+                  {dict.schoolProfileLabel}
+                </span>
+                <span className="text-[11px] text-[#76726a]">
+                  Auto-filled into every question paper
+                </span>
               </div>
+
+              {/* Institution Type */}
+              <div>
+                <span className="mb-1.5 block text-xs text-[#54514b]">
+                  {dict.institutionTypeLabel}
+                </span>
+                <div className="inline-flex h-8 w-full items-center rounded-lg bg-[#e8e6df] p-0.5">
+                  {(
+                    [
+                      { id: "school", label: dict.schoolType },
+                      { id: "college", label: dict.collegeType },
+                      { id: "madrasah", label: dict.madrasahType },
+                    ] as const
+                  ).map((item) => (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => setInstitutionType(item.id)}
+                      className={`h-7 flex-1 rounded-[6px] text-xs font-medium transition-colors duration-150 ${
+                        institutionType === item.id
+                          ? "bg-white text-[#1a1917] shadow-[0_1px_2px_rgba(26,25,23,0.08)]"
+                          : "text-[#54514b]"
+                      }`}
+                    >
+                      {item.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
               <div>
                 <label
                   htmlFor="auth-inst"
@@ -209,27 +265,47 @@ export function AuthModal({
                 <input
                   id="auth-inst"
                   type="text"
+                  required
                   value={institutionName}
                   onChange={(e) => setInstitutionName(e.target.value)}
-                  placeholder="School or Madrasah name"
+                  placeholder="ঢাকা রেসিডেনসিয়াল মডেল স্কুল অ্যান্ড কলেজ"
                   className={inputCls}
                 />
               </div>
-              <div>
-                <label
-                  htmlFor="auth-addr"
-                  className="mb-1 block text-xs text-[#54514b]"
-                >
-                  {dict.addressOrEiin}
-                </label>
-                <input
-                  id="auth-addr"
-                  type="text"
-                  value={institutionAddress}
-                  onChange={(e) => setInstitutionAddress(e.target.value)}
-                  placeholder="Dhaka, Bangladesh"
-                  className={inputCls}
-                />
+
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-[1fr_120px]">
+                <div>
+                  <label
+                    htmlFor="auth-addr"
+                    className="mb-1 block text-xs text-[#54514b]"
+                  >
+                    {dict.addressOrEiin}
+                  </label>
+                  <input
+                    id="auth-addr"
+                    type="text"
+                    value={institutionAddress}
+                    onChange={(e) => setInstitutionAddress(e.target.value)}
+                    placeholder="মিরপুর রোড, ঢাকা-১২০৭"
+                    className={inputCls}
+                  />
+                </div>
+                <div>
+                  <label
+                    htmlFor="auth-eiin"
+                    className="mb-1 block text-xs text-[#54514b]"
+                  >
+                    {dict.eiinOptional}
+                  </label>
+                  <input
+                    id="auth-eiin"
+                    type="text"
+                    value={eiin}
+                    onChange={(e) => setEiin(e.target.value)}
+                    placeholder="108258"
+                    className={`${inputCls} font-mono tabular-nums`}
+                  />
+                </div>
               </div>
             </div>
           )}

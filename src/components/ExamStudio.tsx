@@ -2,6 +2,7 @@
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
+  ArrowLeft,
   BookMarked,
   Camera,
   Download,
@@ -50,6 +51,8 @@ import { TemplatesModal } from "./TemplatesModal";
 import { ExportModal } from "./ExportModal";
 import { AuthModal } from "./AuthModal";
 import { AccountModal } from "./AccountModal";
+import { TeacherDashboard } from "./TeacherDashboard";
+import { CreateQuestionWizard } from "./CreateQuestionWizard";
 
 const STORAGE_DRAFT_KEY = "bd_exam_studio_draft_v1";
 const STORAGE_TEMPLATES_KEY = "bd_exam_studio_templates_v1";
@@ -63,6 +66,13 @@ function clonePaper(paper: ExamPaper): ExamPaper {
 export function ExamStudio() {
   const [paper, setPaper] = useState<ExamPaper>(() =>
     clonePaper(PRESET_BANGLA_SRIJONSHIL)
+  );
+  const [view, setView] = useState<"dashboard" | "wizard" | "editor">("dashboard");
+  const [wizardProfileTplId, setWizardProfileTplId] = useState<
+    string | undefined
+  >(undefined);
+  const [authInitialMode, setAuthInitialMode] = useState<"login" | "register">(
+    "login"
   );
   const [uiLocale, setUiLocale] = useState<UiLocale>("en");
   const [hydrated, setHydrated] = useState(false);
@@ -203,24 +213,86 @@ export function ExamStudio() {
     }
   };
 
-  const handleAuthenticated = (loggedInUser: PublicUser) => {
+  const handleAuthenticated = (
+    loggedInUser: PublicUser,
+    isNewRegistration: boolean
+  ) => {
     setUser(loggedInUser);
     if (loggedInUser.activeDraft) {
       setPaper(loggedInUser.activeDraft);
       setSelectedQuestionId(loggedInUser.activeDraft.questions[0]?.id ?? null);
     } else {
-      // Hold current draft in newly registered/logged-in account
+      // Seed draft header with the registered school's data immediately
+      const seeded: ExamPaper = {
+        ...paper,
+        header: {
+          ...paper.header,
+          institutionName:
+            loggedInUser.profile.institutionName || paper.header.institutionName,
+          institutionAddress: loggedInUser.profile.institutionAddress,
+          showBismillah: loggedInUser.profile.showBismillah,
+          bismillahText: loggedInUser.profile.bismillahText,
+          watermarkText: loggedInUser.profile.watermarkText,
+        },
+        updatedAt: new Date().toISOString(),
+      };
+      setPaper(seeded);
       fetch("/api/user/data", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ type: "sync-draft", paper }),
+        body: JSON.stringify({ type: "sync-draft", paper: seeded }),
       }).catch(() => undefined);
     }
     if (loggedInUser.customTemplates.length > 0) {
       setCustomTemplates(loggedInUser.customTemplates);
     }
     setSyncState("saved");
-    showToast(`Signed in as ${loggedInUser.profile.fullName}`);
+    setView("dashboard");
+    showToast(
+      isNewRegistration
+        ? `Registered ${loggedInUser.profile.institutionName}`
+        : `Signed in as ${loggedInUser.profile.fullName}`
+    );
+  };
+
+  const handleWizardComplete = (createdPaper: ExamPaper) => {
+    setPaper(createdPaper);
+    setSelectedQuestionId(createdPaper.questions[0]?.id ?? null);
+    setActiveTab("questions");
+    setView("editor");
+
+    if (user) {
+      fetch("/api/user/data", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          type: "save-paper",
+          id: createdPaper.id,
+          title: createdPaper.title,
+          paper: createdPaper,
+        }),
+      })
+        .then((res) => (res.ok ? res.json() : null))
+        .then((d: { user?: PublicUser } | null) => {
+          if (d?.user) setUser(d.user);
+        })
+        .catch(() => undefined);
+    }
+    showToast(`Created ${createdPaper.title}`);
+  };
+
+  const handleDeleteSavedPaperFromDashboard = (id: string) => {
+    if (!user) return;
+    fetch("/api/user/data", {
+      method: "DELETE",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ kind: "paper", id }),
+    })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((d: { user?: PublicUser } | null) => {
+        if (d?.user) setUser(d.user);
+      })
+      .catch(() => undefined);
   };
 
   const handleLogout = async () => {
@@ -598,12 +670,66 @@ export function ExamStudio() {
   }, [paper.questions]);
 
   return (
+    <>
+      {view === "dashboard" && (
+        <TeacherDashboard
+          user={user}
+          activePaper={paper}
+          dict={dict}
+          uiLocale={uiLocale}
+          onToggleUiLocale={handleToggleUiLocale}
+          onOpenAuth={(mode) => {
+            setAuthInitialMode(mode);
+            setAuthOpen(true);
+          }}
+          onOpenAccount={() => setAccountOpen(true)}
+          onLogout={handleLogout}
+          onStartCreateWizard={(profileTplId) => {
+            setWizardProfileTplId(profileTplId);
+            setView("wizard");
+          }}
+          onResumeEditor={() => setView("editor")}
+          onOpenSavedPaper={(savedPaper) => {
+            const cloned = clonePaper(savedPaper);
+            setPaper(cloned);
+            setSelectedQuestionId(cloned.questions[0]?.id ?? null);
+            setView("editor");
+          }}
+          onDeleteSavedPaper={handleDeleteSavedPaperFromDashboard}
+        />
+      )}
+
+      {view === "wizard" && (
+        <CreateQuestionWizard
+          user={user}
+          initialProfileTemplateId={wizardProfileTplId}
+          dict={dict}
+          onCancel={() => setView("dashboard")}
+          onComplete={handleWizardComplete}
+        />
+      )}
+
+      {view === "editor" && (
     <div className="flex h-dvh flex-col overflow-hidden bg-[#f5f4f0] text-[#1a1917]">
       {/* Single-Row 56px Pressroom Header */}
       <header className="no-print flex min-h-14 shrink-0 items-center justify-between gap-3 border-b border-[rgba(26,25,23,0.09)] bg-white px-4">
-        {/* Left: Wordmark + Meta */}
-        <div className="flex min-w-0 items-center gap-3">
-          <div className="flex items-center gap-2.5">
+        {/* Left: Back to Dashboard + Wordmark + Meta */}
+        <div className="flex min-w-0 items-center gap-2.5">
+          <button
+            type="button"
+            onClick={() => setView("dashboard")}
+            className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg px-2 text-xs font-medium text-[#54514b] transition-colors duration-150 hover:bg-[#f0eee8] hover:text-[#1a1917]"
+          >
+            <ArrowLeft className="h-4 w-4" strokeWidth={1.5} />
+            <span className="hidden sm:inline">{dict.backToDashboard}</span>
+          </button>
+
+          <span
+            aria-hidden="true"
+            className="h-4 w-px bg-[rgba(26,25,23,0.12)]"
+          />
+
+          <div className="flex items-center gap-2">
             <svg
               width="20"
               height="20"
@@ -789,7 +915,10 @@ export function ExamStudio() {
           ) : (
             <button
               type="button"
-              onClick={() => setAuthOpen(true)}
+              onClick={() => {
+                setAuthInitialMode("login");
+                setAuthOpen(true);
+              }}
               className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[rgba(26,25,23,0.12)] bg-white px-2.5 text-xs font-medium text-[#1a1917] transition-colors duration-150 hover:bg-[#f0eee8]"
             >
               <User className="h-3.5 w-3.5 text-[#76726a]" strokeWidth={1.5} />
@@ -1033,9 +1162,12 @@ export function ExamStudio() {
         imposition={imposition}
         onImpositionChange={setImposition}
       />
+    </div>
+      )}
 
       <AuthModal
         open={authOpen}
+        initialMode={authInitialMode}
         onClose={() => setAuthOpen(false)}
         dict={dict}
         onAuthenticated={handleAuthenticated}
@@ -1056,6 +1188,7 @@ export function ExamStudio() {
             const cloned = clonePaper(loadedPaper);
             setPaper(cloned);
             setSelectedQuestionId(cloned.questions[0]?.id ?? null);
+            setView("editor");
             showToast(`Opened ${cloned.header.subject || cloned.title}`);
           }}
         />
@@ -1071,6 +1204,6 @@ export function ExamStudio() {
           <bdi>{toast}</bdi>
         </div>
       )}
-    </div>
+    </>
   );
 }

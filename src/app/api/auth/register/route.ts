@@ -14,8 +14,10 @@ export async function POST(request: Request) {
       password?: string;
       fullName?: string;
       designation?: string;
+      institutionType?: "school" | "college" | "madrasah";
       institutionName?: string;
       institutionAddress?: string;
+      eiin?: string;
     };
 
     const result = registerUser({
@@ -23,8 +25,10 @@ export async function POST(request: Request) {
       password: body.password ?? "",
       fullName: body.fullName ?? "",
       designation: body.designation,
+      institutionType: body.institutionType,
       institutionName: body.institutionName,
       institutionAddress: body.institutionAddress,
+      eiin: body.eiin,
     });
 
     if (result.error || !result.user) {

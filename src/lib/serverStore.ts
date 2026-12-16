@@ -4,6 +4,7 @@ import path from "node:path";
 import { cookies } from "next/headers";
 import type { ExamPaper, SavedTemplate } from "@/types/exam";
 import type {
+  InstitutionType,
   ProfileTemplate,
   PublicUser,
   SavedUserPaper,
@@ -147,8 +148,10 @@ export function registerUser(input: {
   password: string;
   fullName: string;
   designation?: string;
+  institutionType?: InstitutionType;
   institutionName?: string;
   institutionAddress?: string;
+  eiin?: string;
 }): { user?: PublicUser; error?: string } {
   const email = input.email.trim().toLowerCase();
   if (!email || !email.includes("@")) {
@@ -160,6 +163,9 @@ export function registerUser(input: {
   if (!input.fullName.trim()) {
     return { error: "Please enter your full name." };
   }
+  if (!input.institutionName?.trim()) {
+    return { error: "Please enter your school, college, or madrasah name." };
+  }
 
   const db = readDb();
   if (db.users.some((u) => u.email === email)) {
@@ -168,17 +174,28 @@ export function registerUser(input: {
 
   const now = new Date().toISOString();
   const { hash, salt } = hashPassword(input.password);
-  const instName =
-    input.institutionName?.trim() || "ঢাকা রেসিডেনসিয়াল মডেল স্কুল অ্যান্ড কলেজ";
-  const instAddr = input.institutionAddress?.trim() || "ঢাকা, বাংলাদেশ";
+  const instType: InstitutionType =
+    input.institutionType === "madrasah" || input.institutionType === "college"
+      ? input.institutionType
+      : "school";
+  const instName = input.institutionName.trim();
+  const eiin = input.eiin?.trim() || "";
+  const rawAddr = input.institutionAddress?.trim() || "";
+  const instAddr =
+    eiin && rawAddr && !rawAddr.includes(eiin)
+      ? `${rawAddr} · EIIN: ${eiin}`
+      : rawAddr || (eiin ? `EIIN: ${eiin}` : "");
+  const isMadrasah = instType === "madrasah";
 
   const starterProfileTemplate: ProfileTemplate = {
     id: `ptpl_${crypto.randomBytes(6).toString("hex")}`,
-    name: `${instName.slice(0, 28)} (Default)`,
+    name: `${instName.slice(0, 30)} (${instType})`,
     language: "bn",
     header: {
-      showBismillah: false,
-      bismillahText: "বিসমিল্লাহির রাহমানির রাহিম",
+      showBismillah: isMadrasah,
+      bismillahText: isMadrasah
+        ? "بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ"
+        : "বিসমিল্লাহির রাহমানির রাহিম",
       institutionName: instName,
       institutionAddress: instAddr,
       examName: "অর্ধবার্ষিক পরীক্ষা - ২০২৬",
@@ -208,13 +225,17 @@ export function registerUser(input: {
     profile: {
       fullName: input.fullName.trim(),
       designation: input.designation?.trim() || "Assistant Teacher",
+      institutionType: instType,
       institutionName: instName,
       institutionAddress: instAddr,
+      eiin,
       defaultClass: "10",
       defaultLanguage: "bn",
       uiLocale: "en",
-      showBismillah: false,
-      bismillahText: "بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ",
+      showBismillah: isMadrasah,
+      bismillahText: isMadrasah
+        ? "بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ"
+        : "বিসমিল্লাহির রাহমানির রাহিম",
       watermarkText: instName,
     },
     profileTemplates: [starterProfileTemplate],

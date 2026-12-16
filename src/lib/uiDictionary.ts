@@ -169,6 +169,44 @@ export interface UiDictionary {
   openPaper: string;
   syncedToAccount: string;
   guestLocalMode: string;
+  // Dashboard & Create Wizard
+  dashboard: string;
+  backToDashboard: string;
+  createNewQuestion: string;
+  resumeDraft: string;
+  openEditorGuest: string;
+  schoolProfileLabel: string;
+  editSchoolProfile: string;
+  institutionTypeLabel: string;
+  schoolType: string;
+  collegeType: string;
+  madrasahType: string;
+  eiinOptional: string;
+  savedPapersStat: string;
+  profileTemplatesStat: string;
+  activeDraftStat: string;
+  recentSavedPapers: string;
+  quickHeaderTemplates: string;
+  wizardTitle: string;
+  wizardStep1Title: string;
+  wizardStep2Title: string;
+  wizardStep1Short: string;
+  wizardStep2Short: string;
+  selectExamLanguage: string;
+  selectClass: string;
+  selectSubject: string;
+  examTypeLabel: string;
+  customExamName: string;
+  timeAndMarks: string;
+  chooseFormat: string;
+  chooseStarterTemplate: string;
+  headerProfileToUse: string;
+  continueToTemplates: string;
+  backStep: string;
+  openInEditor: string;
+  welcomeHeadline: string;
+  welcomeSubhead: string;
+  startFreeAccount: string;
 }
 
 const EN: UiDictionary = {
@@ -334,6 +372,44 @@ const EN: UiDictionary = {
   openPaper: "Open",
   syncedToAccount: "Synced to account",
   guestLocalMode: "Local browser draft",
+  dashboard: "Dashboard",
+  backToDashboard: "Dashboard",
+  createNewQuestion: "Create New Question",
+  resumeDraft: "Resume draft",
+  openEditorGuest: "Open editor without account",
+  schoolProfileLabel: "School profile",
+  editSchoolProfile: "Edit school info",
+  institutionTypeLabel: "Institution type",
+  schoolType: "School",
+  collegeType: "College",
+  madrasahType: "Madrasah",
+  eiinOptional: "EIIN (optional)",
+  savedPapersStat: "Saved papers",
+  profileTemplatesStat: "Profile templates",
+  activeDraftStat: "Active draft",
+  recentSavedPapers: "Your saved question papers",
+  quickHeaderTemplates: "School profile templates",
+  wizardTitle: "Create new question paper",
+  wizardStep1Title: "Subject, class, and exam details",
+  wizardStep2Title: "Choose format and starter template",
+  wizardStep1Short: "Exam details",
+  wizardStep2Short: "CQ / MCQ template",
+  selectExamLanguage: "Question paper language",
+  selectClass: "Class (6–12)",
+  selectSubject: "Subject & NCTB code",
+  examTypeLabel: "Exam type",
+  customExamName: "Custom exam title",
+  timeAndMarks: "Time and full marks",
+  chooseFormat: "Question format",
+  chooseStarterTemplate: "Starter layout template",
+  headerProfileToUse: "School header profile",
+  continueToTemplates: "Next: Choose template",
+  backStep: "Back",
+  openInEditor: "Open in editor",
+  welcomeHeadline: "Typeset Bangladeshi exam papers in minutes",
+  welcomeSubhead:
+    "Register your school once, pick a subject and CQ or MCQ template, and edit print-ready A4 papers in Bangla, English, or Arabic.",
+  startFreeAccount: "Register school account",
 };
 
 const BN: UiDictionary = {
@@ -499,6 +575,44 @@ const BN: UiDictionary = {
   openPaper: "খুলুন",
   syncedToAccount: "অ্যাকাউন্টে সংরক্ষিত",
   guestLocalMode: "লোকাল ব্রাউজার ড্রাফট",
+  dashboard: "ড্যাশবোর্ড",
+  backToDashboard: "ড্যাশবোর্ড",
+  createNewQuestion: "নতুন প্রশ্ন তৈরি করুন",
+  resumeDraft: "চলমান ড্রাফট খুলুন",
+  openEditorGuest: "অ্যাকাউন্ট ছাড়াই এডিটর খুলুন",
+  schoolProfileLabel: "প্রতিষ্ঠান প্রোফাইল",
+  editSchoolProfile: "প্রতিষ্ঠানের তথ্য সম্পাদনা",
+  institutionTypeLabel: "প্রতিষ্ঠানের ধরন",
+  schoolType: "বিদ্যালয় (স্কুল)",
+  collegeType: "কলেজ",
+  madrasahType: "মাদ্রাসা",
+  eiinOptional: "EIIN নম্বর (ঐচ্ছিক)",
+  savedPapersStat: "সংরক্ষিত প্রশ্নপত্র",
+  profileTemplatesStat: "প্রোফাইল টেমপ্লেট",
+  activeDraftStat: "চলমান ড্রাফট",
+  recentSavedPapers: "আপনার সংরক্ষিত প্রশ্নপত্র",
+  quickHeaderTemplates: "প্রতিষ্ঠান প্রোফাইল টেমপ্লেট",
+  wizardTitle: "নতুন প্রশ্নপত্র তৈরি করুন",
+  wizardStep1Title: "বিষয়, শ্রেণি ও পরীক্ষার তথ্য",
+  wizardStep2Title: "প্রশ্নের ধরন ও টেমপ্লেট নির্বাচন",
+  wizardStep1Short: "পরীক্ষার তথ্য",
+  wizardStep2Short: "সৃজনশীল / MCQ টেমপ্লেট",
+  selectExamLanguage: "প্রশ্নপত্রের ভাষা",
+  selectClass: "শ্রেণি (৬ষ্ঠ–দ্বাদশ)",
+  selectSubject: "বিষয় ও এনসিটিবি কোড",
+  examTypeLabel: "পরীক্ষার ধরন",
+  customExamName: "পরীক্ষার নিজস্ব নাম",
+  timeAndMarks: "সময় ও পূর্ণমান",
+  chooseFormat: "প্রশ্নের ধরন",
+  chooseStarterTemplate: "প্রাথমিক টেমপ্লেট নির্বাচন",
+  headerProfileToUse: "প্রতিষ্ঠানের শিরোনাম প্রোফাইল",
+  continueToTemplates: "পরবর্তী: টেমপ্লেট নির্বাচন",
+  backStep: "পেছনে",
+  openInEditor: "এডিটরে খুলুন",
+  welcomeHeadline: "বাংলাদেশি স্কুল ও মাদ্রাসার প্রশ্নপত্র তৈরি করুন সহজে",
+  welcomeSubhead:
+    "একবার আপনার প্রতিষ্ঠানের তথ্য নিবন্ধন করুন, এরপর বিষয় ও সৃজনশীল বা MCQ টেমপ্লেট বেছে সরাসরি A4 প্রিন্ট-রেডি প্রশ্ন সম্পাদনা করুন।",
+  startFreeAccount: "প্রতিষ্ঠান নিবন্ধন করুন",
 };
 
 export function getUiDict(locale: UiLocale): UiDictionary {
