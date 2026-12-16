@@ -37,8 +37,6 @@ import {
 import { getUiDict, type UiLocale } from "@/lib/uiDictionary";
 import { DirectPaperEditor } from "./DirectPaperEditor";
 import { PageSetupModal } from "./PageSetupModal";
-import { VoiceDictationModal } from "./VoiceDictationModal";
-import { OcrModal } from "./OcrModal";
 import { TemplatesModal } from "./TemplatesModal";
 import { ExportModal } from "./ExportModal";
 import { AuthModal } from "./AuthModal";
@@ -98,15 +96,10 @@ export function ExamStudio() {
   const [selectedQuestionId, setSelectedQuestionId] = useState<string | null>(
     PRESET_BANGLA_SRIJONSHIL.questions[0]?.id ?? null
   );
-  const [ocrTargetQuestionId, setOcrTargetQuestionId] = useState<string | null>(
-    null
-  );
   const [zoom, setZoom] = useState<number>(0.94);
   const [imposition, setImposition] = useState<ImpositionMode>("a4-portrait");
 
   const [pageSetupOpen, setPageSetupOpen] = useState(false);
-  const [voiceOpen, setVoiceOpen] = useState(false);
-  const [ocrOpen, setOcrOpen] = useState(false);
   const [templatesOpen, setTemplatesOpen] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);
   const [authOpen, setAuthOpen] = useState(false);
@@ -512,118 +505,47 @@ export function ExamStudio() {
     }, 50);
   };
 
-  const targetQuestion = useMemo(
-    () => paper.questions.find((q) => q.id === selectedQuestionId) ?? null,
-    [paper.questions, selectedQuestionId]
-  );
-
-  const handleVoiceInsert = ({
-    text,
-    destination,
-  }: {
-    text: string;
-    destination:
-      | "new-question"
-      | "target-main"
-      | "sub-0"
-      | "sub-1"
-      | "sub-2"
-      | "sub-3";
-  }) => {
-    if (destination === "new-question" || !targetQuestion) {
-      if (paper.format === "srijonshil") {
-        const cq = createEmptySrijonshil(paper.language, "passage");
-        cq.stimulusText = text;
-        addQuestion(cq);
-      } else if (paper.format === "mcq") {
-        const mcq = createEmptyMcq(paper.language, "standard");
-        mcq.stem = text;
-        addQuestion(mcq);
-      } else {
-        const wr = createEmptyWritten(paper.language);
-        wr.prompt = text;
-        addQuestion(wr);
-      }
-      showToast("Added question from voice dictation");
-      return;
-    }
-
-    const q = targetQuestion;
-    if (q.kind === "srijonshil") {
-      if (destination.startsWith("sub-")) {
-        const subIdx = Number(destination.split("-")[1]);
-        const nextSubs = [
-          ...q.subQuestions,
-        ] as SrijonshilQuestion["subQuestions"];
-        nextSubs[subIdx] = {
-          ...nextSubs[subIdx],
-          text: nextSubs[subIdx].text
-            ? `${nextSubs[subIdx].text} ${text}`
-            : text,
-        };
-        handleUpdateQuestion(q.id, { ...q, subQuestions: nextSubs });
-      } else {
-        handleUpdateQuestion(q.id, {
-          ...q,
-          stimulusText: q.stimulusText ? `${q.stimulusText}\n${text}` : text,
-        });
-      }
-    } else if (q.kind === "short") {
-      handleUpdateQuestion(q.id, {
-        ...q,
-        text: q.text ? `${q.text} ${text}` : text,
-      });
-    } else if (q.kind === "mcq") {
-      handleUpdateQuestion(q.id, {
-        ...q,
-        stem: q.stem ? `${q.stem} ${text}` : text,
-      });
-    } else {
-      handleUpdateQuestion(q.id, {
-        ...q,
-        prompt: q.prompt ? `${q.prompt}\n${text}` : text,
-      });
-    }
-    showToast("Inserted dictation into question");
-  };
-
-  const handleOcrInsert = (questions: ExamQuestion[]) => {
+  const handleApplyImageQuestions = (
+    targetQuestionId: string,
+    extracted: ExamQuestion[]
+  ) => {
+    if (extracted.length === 0) return;
     setPaper((prev) => {
-      if (ocrTargetQuestionId) {
-        const idx = prev.questions.findIndex(
-          (q) => q.id === ocrTargetQuestionId
-        );
-        if (idx >= 0) {
-          const next = [...prev.questions];
-          // Fill targeted question slot with first extracted question, insert any extras right after
-          next.splice(idx, 1, ...questions);
-          return {
-            ...prev,
-            questions: next,
-            updatedAt: new Date().toISOString(),
-          };
+      const idx = prev.questions.findIndex((q) => q.id === targetQuestionId);
+      if (idx >= 0) {
+        const target = prev.questions[idx];
+        const first = { ...extracted[0] };
+        if (
+          "sectionTitle" in target &&
+          target.sectionTitle &&
+          "sectionTitle" in first &&
+          !first.sectionTitle
+        ) {
+          first.sectionTitle = target.sectionTitle;
+          if ("sectionInstruction" in target && "sectionInstruction" in first) {
+            first.sectionInstruction = target.sectionInstruction;
+          }
         }
+        const replacement = [first, ...extracted.slice(1)];
+        const next = [...prev.questions];
+        next.splice(idx, 1, ...replacement);
+        return {
+          ...prev,
+          questions: next,
+          updatedAt: new Date().toISOString(),
+        };
       }
-      const firstKind = questions[0]?.kind;
-      const nextFormat: ExamFormat =
-        firstKind === "mcq"
-          ? "mcq"
-          : firstKind === "written"
-          ? "written"
-          : firstKind === "srijonshil" || firstKind === "short"
-          ? "srijonshil"
-          : prev.format;
       return {
         ...prev,
-        format: nextFormat,
-        questions: [...prev.questions, ...questions],
+        questions: [...prev.questions, ...extracted],
         updatedAt: new Date().toISOString(),
       };
     });
-    if (questions[0]) setSelectedQuestionId(questions[0].id);
-    setOcrTargetQuestionId(null);
+    if (extracted[0]) setSelectedQuestionId(extracted[0].id);
     showToast(
-      `Inserted ${questions.length} question${questions.length === 1 ? "" : "s"} from OCR`
+      extracted.length === 1
+        ? "Question filled from image"
+        : `Filled question + added ${extracted.length - 1} more from image`
     );
   };
 
@@ -953,15 +875,9 @@ export function ExamStudio() {
               onAddWritten={() =>
                 addQuestion(createEmptyWritten(paper.language))
               }
-              onOpenVoiceForQuestion={(qId) => {
-                setSelectedQuestionId(qId);
-                setVoiceOpen(true);
-              }}
-              onOpenOcrForQuestion={(qId) => {
-                setSelectedQuestionId(qId);
-                setOcrTargetQuestionId(qId);
-                setOcrOpen(true);
-              }}
+              geminiApiKey={geminiApiKey}
+              onSaveGeminiApiKey={handleSaveGeminiKey}
+              onApplyImageQuestions={handleApplyImageQuestions}
               onToggleAnswerKey={() =>
                 updateStyle({ showAnswerKey: !paper.style.showAnswerKey })
               }
@@ -976,31 +892,6 @@ export function ExamStudio() {
             dict={dict}
             onUpdateHeader={updateHeader}
             onUpdateStyle={updateStyle}
-          />
-
-          <VoiceDictationModal
-            open={voiceOpen}
-            onClose={() => setVoiceOpen(false)}
-            dict={dict}
-            language={paper.language}
-            format={paper.format}
-            targetQuestion={targetQuestion}
-            geminiApiKey={geminiApiKey}
-            onInsertText={handleVoiceInsert}
-          />
-
-          <OcrModal
-            open={ocrOpen}
-            onClose={() => {
-              setOcrOpen(false);
-              setOcrTargetQuestionId(null);
-            }}
-            dict={dict}
-            language={paper.language}
-            format={paper.format}
-            geminiApiKey={geminiApiKey}
-            onSaveGeminiApiKey={handleSaveGeminiKey}
-            onInsertQuestions={handleOcrInsert}
           />
 
           <TemplatesModal

@@ -221,6 +221,19 @@ export interface UiDictionary {
   clickToWriteStatement: string;
   addQuestionSlot: string;
   saveToAccount: string;
+  // Inline direct voice & image controls
+  nextField: string;
+  finishVoice: string;
+  voicePaused: string;
+  voiceListeningTo: string;
+  inlineImageCqHint: string;
+  inlineImageMcqHint: string;
+  inlineImageOtherHint: string;
+  inlineScanningCq: string;
+  inlineScanningMcq: string;
+  inlineScanningOther: string;
+  pasteOrDropHint: string;
+  retryScan: string;
 }
 
 const EN: UiDictionary = {
@@ -437,6 +450,18 @@ const EN: UiDictionary = {
   clickToWriteStatement: "Statement",
   addQuestionSlot: "Add question to paper",
   saveToAccount: "Save paper",
+  nextField: "Next",
+  finishVoice: "Done",
+  voicePaused: "Paused",
+  voiceListeningTo: "Speaking",
+  inlineImageCqHint: "Photo of full question — extracts passage & (ক)–(ঘ) directly here",
+  inlineImageMcqHint: "Photo of MCQ — extracts question & all 4 options directly here",
+  inlineImageOtherHint: "Photo of question — extracts text directly here",
+  inlineScanningCq: "Reading passage & sub-questions...",
+  inlineScanningMcq: "Reading MCQ & options...",
+  inlineScanningOther: "Reading question...",
+  pasteOrDropHint: "Upload, drop, or press Ctrl+V",
+  retryScan: "Retry",
 };
 
 const BN: UiDictionary = {
@@ -653,6 +678,18 @@ const BN: UiDictionary = {
   clickToWriteStatement: "তথ্য",
   addQuestionSlot: "নতুন প্রশ্ন যোগ করুন",
   saveToAccount: "প্রশ্ন সংরক্ষণ",
+  nextField: "পরবর্তী",
+  finishVoice: "সম্পন্ন",
+  voicePaused: "বিরতি",
+  voiceListeningTo: "বলুন",
+  inlineImageCqHint: "সম্পূর্ণ প্রশ্নের ছবি দিন — উদ্দীপক ও (ক)–(ঘ) সরাসরি এখানে বসবে",
+  inlineImageMcqHint: "MCQ-এর ছবি দিন — প্রশ্ন ও ৪টি অপশন সরাসরি এখানে বসবে",
+  inlineImageOtherHint: "প্রশ্নের ছবি দিন — লেখা সরাসরি এখানে বসবে",
+  inlineScanningCq: "উদ্দীপক ও উপ-প্রশ্ন পড়া হচ্ছে...",
+  inlineScanningMcq: "প্রশ্ন ও অপশন পড়া হচ্ছে...",
+  inlineScanningOther: "প্রশ্ন পড়া হচ্ছে...",
+  pasteOrDropHint: "ছবি বেছে নিন, ড্রপ করুন বা Ctrl+V দিন",
+  retryScan: "আবার চেষ্টা করুন",
 };
 
 export function getUiDict(locale: UiLocale): UiDictionary {

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useLayoutEffect, useRef, useState } from "react";
+import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
   ArrowDown,
   ArrowUp,
@@ -40,6 +40,11 @@ import {
   localizeNumber,
 } from "@/lib/i18n";
 import type { UiDictionary } from "@/lib/uiDictionary";
+import {
+  InlineQuestionVoiceBar,
+  getVoiceStepsForQuestion,
+} from "./InlineQuestionVoiceBar";
+import { InlineQuestionImageBar } from "./InlineQuestionImageBar";
 
 interface DirectPaperEditorProps {
   paper: ExamPaper;
@@ -59,8 +64,12 @@ interface DirectPaperEditorProps {
   onAddShortQuestion: () => void;
   onAddMcq: (mcqType: "standard" | "roman") => void;
   onAddWritten: () => void;
-  onOpenVoiceForQuestion: (questionId: string) => void;
-  onOpenOcrForQuestion: (questionId: string) => void;
+  geminiApiKey: string;
+  onSaveGeminiApiKey: (key: string) => void;
+  onApplyImageQuestions: (
+    targetQuestionId: string,
+    extracted: ExamQuestion[]
+  ) => void;
   onToggleAnswerKey: () => void;
   onOpenPageSetup: () => void;
 }
@@ -90,6 +99,8 @@ function AutoTextarea({
   id,
   onFocus,
   singleLine = false,
+  voiceActive = false,
+  voiceInterim = "",
 }: {
   value: string;
   onChange: (next: string) => void;
@@ -99,6 +110,8 @@ function AutoTextarea({
   id?: string;
   onFocus?: () => void;
   singleLine?: boolean;
+  voiceActive?: boolean;
+  voiceInterim?: string;
 }) {
   const ref = useRef<HTMLTextAreaElement>(null);
 
@@ -112,28 +125,40 @@ function AutoTextarea({
   const isEmpty = value.trim().length === 0;
 
   return (
-    <textarea
-      ref={ref}
-      id={id}
-      rows={1}
-      dir={dir}
-      value={value}
-      onFocus={onFocus}
-      onChange={(e) => onChange(e.target.value)}
-      onKeyDown={(e) => {
-        if (singleLine && e.key === "Enter") {
-          if (e.nativeEvent.isComposing || e.keyCode === 229) return;
-          e.preventDefault();
-          e.currentTarget.blur();
-        }
-      }}
-      placeholder={placeholder}
-      className={`w-full resize-none overflow-hidden bg-transparent outline-none transition-colors duration-150 placeholder:text-[#9c988f] ${
-        isEmpty
-          ? "rounded border border-dashed border-[rgba(26,25,23,0.2)] bg-[#f9f8f5] px-2 py-0.5 hover:border-[#0e5a38]/50 focus:border-[#0e5a38] focus:bg-[#0e5a38]/[0.03]"
-          : "rounded px-1 py-0.5 hover:bg-[#1a1917]/[0.03] focus:bg-[#0e5a38]/[0.04] focus:ring-1 focus:ring-[#0e5a38]/35"
-      } ${className}`}
-    />
+    <div className="min-w-0 flex-1">
+      <textarea
+        ref={ref}
+        id={id}
+        rows={1}
+        dir={dir}
+        value={value}
+        onFocus={onFocus}
+        onChange={(e) => onChange(e.target.value)}
+        onKeyDown={(e) => {
+          if (singleLine && e.key === "Enter") {
+            if (e.nativeEvent.isComposing || e.keyCode === 229) return;
+            e.preventDefault();
+            e.currentTarget.blur();
+          }
+        }}
+        placeholder={placeholder}
+        className={`w-full resize-none overflow-hidden bg-transparent outline-none transition-colors duration-150 placeholder:text-[#9c988f] ${
+          voiceActive
+            ? "rounded border border-[#0e5a38] bg-[#0e5a38]/[0.05] px-2 py-0.5 ring-2 ring-[#0e5a38]/20"
+            : isEmpty
+            ? "rounded border border-dashed border-[rgba(26,25,23,0.2)] bg-[#f9f8f5] px-2 py-0.5 hover:border-[#0e5a38]/50 focus:border-[#0e5a38] focus:bg-[#0e5a38]/[0.03]"
+            : "rounded px-1 py-0.5 hover:bg-[#1a1917]/[0.03] focus:bg-[#0e5a38]/[0.04] focus:ring-1 focus:ring-[#0e5a38]/35"
+        } ${className}`}
+      />
+      {voiceActive && voiceInterim.trim() && (
+        <div
+          dir={dir}
+          className="no-print mt-0.5 rounded bg-[#0e5a38]/[0.08] px-2 py-0.5 text-[0.88em] text-[#0e5a38]"
+        >
+          {voiceInterim}…
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -236,12 +261,24 @@ export function DirectPaperEditor({
   onAddShortQuestion,
   onAddMcq,
   onAddWritten,
-  onOpenVoiceForQuestion,
-  onOpenOcrForQuestion,
+  geminiApiKey,
+  onSaveGeminiApiKey,
+  onApplyImageQuestions,
   onToggleAnswerKey,
   onOpenPageSetup,
 }: DirectPaperEditorProps) {
   const [openMenuId, setOpenMenuId] = useState<string | null>(null);
+  const [activeInput, setActiveInput] = useState<
+    | null
+    | { questionId: string; mode: "voice"; fieldKey: string }
+    | { questionId: string; mode: "image" }
+  >(null);
+  const [voiceInterim, setVoiceInterim] = useState("");
+  const questionsRef = useRef<ExamQuestion[]>(paper.questions);
+  useEffect(() => {
+    questionsRef.current = paper.questions;
+  }, [paper.questions]);
+
   const dir = getDirection(paper.language);
   const isRtl = paper.language === "ar";
   const numPunct = getNumberPunctuation(paper.language);
@@ -263,11 +300,137 @@ export function DirectPaperEditor({
 
   const focusQuestionInput = (qId: string) => {
     setOpenMenuId(null);
+    setActiveInput(null);
+    setVoiceInterim("");
     onSelectQuestion(qId);
     setTimeout(() => {
       const el = document.getElementById(`q-input-${qId}`);
       el?.focus();
     }, 30);
+  };
+
+  const startVoiceForQuestion = (q: ExamQuestion) => {
+    setOpenMenuId(null);
+    onSelectQuestion(q.id);
+    setVoiceInterim("");
+    const steps = getVoiceStepsForQuestion(q, paper.language);
+    const firstEmpty = steps.find((s) => !s.filled) ?? steps[0];
+    setActiveInput({
+      questionId: q.id,
+      mode: "voice",
+      fieldKey: firstEmpty?.key ?? "stimulus",
+    });
+  };
+
+  const startImageForQuestion = (q: ExamQuestion) => {
+    setOpenMenuId(null);
+    onSelectQuestion(q.id);
+    setVoiceInterim("");
+    setActiveInput({
+      questionId: q.id,
+      mode: "image",
+    });
+  };
+
+  const handleFieldFocus = (qId: string, fieldKey: string) => {
+    onSelectQuestion(qId);
+    if (activeInput?.mode === "voice" && activeInput.questionId === qId) {
+      if (activeInput.fieldKey !== fieldKey) {
+        setActiveInput({ questionId: qId, mode: "voice", fieldKey });
+      }
+    }
+  };
+
+  const appendVoiceTextToQuestion = (
+    questionId: string,
+    fieldKey: string,
+    spokenText: string
+  ) => {
+    const latest = questionsRef.current.find((item) => item.id === questionId);
+    if (!latest) return;
+    const clean = spokenText.trim();
+    if (!clean) return;
+
+    const joinSpace = (prev: string) => (prev.trim() ? `${prev.trim()} ${clean}` : clean);
+
+    if (latest.kind === "srijonshil") {
+      if (fieldKey === "stimulus") {
+        onUpdateQuestion(latest.id, {
+          ...latest,
+          stimulusText: joinSpace(latest.stimulusText),
+        });
+        return;
+      }
+      if (fieldKey.startsWith("sub-")) {
+        const subIdx = Number(fieldKey.split("-")[1]);
+        if (subIdx >= 0 && subIdx < latest.subQuestions.length) {
+          const nextSubs = [
+            ...latest.subQuestions,
+          ] as SrijonshilQuestion["subQuestions"];
+          nextSubs[subIdx] = {
+            ...nextSubs[subIdx],
+            text: joinSpace(nextSubs[subIdx].text),
+          };
+          onUpdateQuestion(latest.id, { ...latest, subQuestions: nextSubs });
+        }
+      }
+      return;
+    }
+
+    if (latest.kind === "mcq") {
+      if (fieldKey === "stimulusBox") {
+        onUpdateQuestion(latest.id, {
+          ...latest,
+          stimulusBox: joinSpace(latest.stimulusBox ?? ""),
+        });
+        return;
+      }
+      if (fieldKey === "stem") {
+        onUpdateQuestion(latest.id, {
+          ...latest,
+          stem: joinSpace(latest.stem),
+        });
+        return;
+      }
+      if (fieldKey.startsWith("roman-") && latest.romanStatements) {
+        const rIdx = Number(fieldKey.split("-")[1]);
+        if (rIdx >= 0 && rIdx < 3) {
+          const next = [...latest.romanStatements] as [string, string, string];
+          next[rIdx] = joinSpace(next[rIdx]);
+          onUpdateQuestion(latest.id, { ...latest, romanStatements: next });
+        }
+        return;
+      }
+      if (fieldKey.startsWith("opt-")) {
+        const oIdx = Number(fieldKey.split("-")[1]);
+        if (oIdx >= 0 && oIdx < 4) {
+          const next = [...latest.options] as [string, string, string, string];
+          next[oIdx] = joinSpace(next[oIdx]);
+          onUpdateQuestion(latest.id, { ...latest, options: next });
+        }
+      }
+      return;
+    }
+
+    if (latest.kind === "short") {
+      onUpdateQuestion(latest.id, {
+        ...latest,
+        text: joinSpace(latest.text),
+      });
+      return;
+    }
+
+    if (fieldKey === "orPrompt") {
+      onUpdateQuestion(latest.id, {
+        ...latest,
+        orPrompt: joinSpace(latest.orPrompt ?? ""),
+      });
+    } else {
+      onUpdateQuestion(latest.id, {
+        ...latest,
+        prompt: joinSpace(latest.prompt),
+      });
+    }
   };
 
   const renderPaperSheet = (interactive: boolean) => (
@@ -526,9 +689,18 @@ export function DirectPaperEditor({
           {numberedQuestions.map(({ q, index, displayNum }) => {
             const isSelected = interactive && selectedQuestionId === q.id;
             const isMenuOpen = interactive && openMenuId === q.id;
+            const isVoiceActive =
+              interactive &&
+              activeInput?.questionId === q.id &&
+              activeInput.mode === "voice";
+            const isImageActive =
+              interactive &&
+              activeInput?.questionId === q.id &&
+              activeInput.mode === "image";
+            const activeVoiceField = isVoiceActive ? activeInput.fieldKey : null;
             const num = localizeNumber(displayNum, paper.language);
 
-            // Detect whether this question is still blank/skeleton so `+` stays clearly visible
+            // Detect whether this question is still blank/skeleton so Write · Voice · Image stay visible
             const isBlankQuestion =
               (q.kind === "srijonshil" &&
                 q.stimulusType !== "table" &&
@@ -538,89 +710,101 @@ export function DirectPaperEditor({
               (q.kind === "mcq" && !q.stem.trim()) ||
               (q.kind === "written" && !q.prompt.trim());
 
-            const actionStrip = interactive && (
-              <div
-                onClick={(e) => e.stopPropagation()}
-                dir="ltr"
-                className={`no-print relative mb-1 flex items-center justify-between gap-1 font-sans transition-opacity duration-150 ${
-                  isMenuOpen || isSelected || isBlankQuestion
-                    ? "opacity-100"
-                    : "opacity-0 group-hover:opacity-100 focus-within:opacity-100"
-                }`}
-              >
-                <div className="relative flex items-center gap-1">
-                  {/* Single Minimal + Icon Trigger per Question */}
-                  <button
-                    type="button"
-                    onClick={() => {
-                      onSelectQuestion(q.id);
-                      setOpenMenuId(isMenuOpen ? null : q.id);
-                    }}
-                    title="Write, scan image, or dictate voice"
-                    aria-label="Open question input menu"
-                    className={`inline-flex h-6 items-center gap-1 rounded-md border px-1.5 text-[11px] font-medium transition-colors duration-150 ${
-                      isMenuOpen
-                        ? "border-[#0e5a38] bg-[#0e5a38] text-white"
-                        : "border-[rgba(26,25,23,0.16)] bg-white text-[#54514b] hover:border-[#0e5a38] hover:text-[#0e5a38]"
-                    }`}
-                  >
-                    <Plus className="h-3.5 w-3.5" strokeWidth={1.75} />
-                    {isBlankQuestion && !isMenuOpen && (
-                      <span className="pe-0.5 text-[10px] text-[#76726a]">
-                        {dict.writeAction} · {dict.imageAction} · {dict.voiceAction}
-                      </span>
-                    )}
-                  </button>
+            const hasStructureOptions = q.kind !== "short";
 
-                  {/* Floating Contextual Menu opened when clicking + */}
-                  {isMenuOpen && (
-                    <div className="absolute start-0 top-7 z-30 flex flex-wrap items-center gap-1 rounded-lg border border-[rgba(26,25,23,0.14)] bg-white p-1 shadow-[0_8px_24px_rgba(26,25,23,0.14)] min-w-max">
+            const actionStrip = interactive && (
+              <>
+                <div
+                  onClick={(e) => e.stopPropagation()}
+                  dir="ltr"
+                  className={`no-print relative mb-1 flex flex-wrap items-center justify-between gap-1 font-sans transition-opacity duration-150 ${
+                    isMenuOpen ||
+                    isSelected ||
+                    isBlankQuestion ||
+                    isVoiceActive ||
+                    isImageActive
+                      ? "opacity-100"
+                      : "opacity-0 group-hover:opacity-100 focus-within:opacity-100"
+                  }`}
+                >
+                  <div className="relative flex flex-wrap items-center gap-1">
+                    {/* Direct inline Write / Voice / Image selector — zero popups */}
+                    <div className="inline-flex items-center rounded-md border border-[rgba(26,25,23,0.14)] bg-white p-0.5">
                       <button
                         type="button"
                         onClick={() => focusQuestionInput(q.id)}
-                        className="inline-flex h-7 items-center gap-1.5 rounded-md px-2 text-xs font-medium text-[#1a1917] transition-colors duration-150 hover:bg-[#f0eee8]"
+                        title={dict.writeAction}
+                        className={`inline-flex h-5 items-center gap-1 rounded px-1.5 text-[11px] font-medium transition-colors duration-150 ${
+                          !isVoiceActive && !isImageActive && isSelected
+                            ? "bg-[#f0eee8] text-[#1a1917]"
+                            : "text-[#54514b] hover:bg-[#f5f4f0] hover:text-[#1a1917]"
+                        }`}
                       >
-                        <Pencil
-                          className="h-3.5 w-3.5 text-[#76726a]"
-                          strokeWidth={1.5}
-                        />
+                        <Pencil className="h-3 w-3" strokeWidth={1.6} />
                         <span>{dict.writeAction}</span>
                       </button>
 
                       <button
                         type="button"
-                        onClick={() => {
-                          setOpenMenuId(null);
-                          onOpenOcrForQuestion(q.id);
-                        }}
-                        className="inline-flex h-7 items-center gap-1.5 rounded-md px-2 text-xs font-medium text-[#1a1917] transition-colors duration-150 hover:bg-[#f0eee8]"
+                        onClick={() =>
+                          isVoiceActive
+                            ? (setActiveInput(null), setVoiceInterim(""))
+                            : startVoiceForQuestion(q)
+                        }
+                        title={dict.voiceAction}
+                        className={`inline-flex h-5 items-center gap-1 rounded px-1.5 text-[11px] font-medium transition-colors duration-150 ${
+                          isVoiceActive
+                            ? "bg-[#0e5a38] text-white"
+                            : "text-[#54514b] hover:bg-[#f5f4f0] hover:text-[#0e5a38]"
+                        }`}
                       >
-                        <Camera
-                          className="h-3.5 w-3.5 text-[#76726a]"
-                          strokeWidth={1.5}
-                        />
-                        <span>{dict.imageAction}</span>
+                        <Mic className="h-3 w-3" strokeWidth={1.6} />
+                        <span>{dict.voiceAction}</span>
                       </button>
 
                       <button
                         type="button"
-                        onClick={() => {
-                          setOpenMenuId(null);
-                          onOpenVoiceForQuestion(q.id);
-                        }}
-                        className="inline-flex h-7 items-center gap-1.5 rounded-md px-2 text-xs font-medium text-[#1a1917] transition-colors duration-150 hover:bg-[#f0eee8]"
+                        onClick={() =>
+                          isImageActive
+                            ? setActiveInput(null)
+                            : startImageForQuestion(q)
+                        }
+                        title={dict.imageAction}
+                        className={`inline-flex h-5 items-center gap-1 rounded px-1.5 text-[11px] font-medium transition-colors duration-150 ${
+                          isImageActive
+                            ? "bg-[#0e5a38] text-white"
+                            : "text-[#54514b] hover:bg-[#f5f4f0] hover:text-[#0e5a38]"
+                        }`}
                       >
-                        <Mic
-                          className="h-3.5 w-3.5 text-[#76726a]"
-                          strokeWidth={1.5}
-                        />
-                        <span>{dict.voiceAction}</span>
+                        <Camera className="h-3 w-3" strokeWidth={1.6} />
+                        <span>{dict.imageAction}</span>
                       </button>
+                    </div>
 
-                      {q.kind === "srijonshil" && (
-                        <>
-                          <span className="mx-0.5 h-4 w-px bg-[rgba(26,25,23,0.12)]" />
-                          {(["passage", "poem", "table"] as StimulusType[]).map(
+                    {hasStructureOptions && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onSelectQuestion(q.id);
+                          setOpenMenuId(isMenuOpen ? null : q.id);
+                        }}
+                        title="Question format options"
+                        aria-label="Question format options"
+                        className={`inline-flex h-6 w-6 items-center justify-center rounded-md border transition-colors duration-150 ${
+                          isMenuOpen
+                            ? "border-[#1a1917] bg-[#1a1917] text-white"
+                            : "border-[rgba(26,25,23,0.14)] bg-white text-[#54514b] hover:border-[#0e5a38] hover:text-[#0e5a38]"
+                        }`}
+                      >
+                        <Plus className="h-3.5 w-3.5" strokeWidth={1.75} />
+                      </button>
+                    )}
+
+                    {/* Structural format options menu (Passage/Poem/Table, Roman/Box, OR) */}
+                    {isMenuOpen && hasStructureOptions && (
+                      <div className="absolute start-0 top-7 z-30 flex max-w-[260px] flex-wrap items-center gap-1 rounded-lg border border-[rgba(26,25,23,0.14)] bg-white p-1 shadow-[0_8px_24px_rgba(26,25,23,0.14)]">
+                        {q.kind === "srijonshil" &&
+                          (["passage", "poem", "table"] as StimulusType[]).map(
                             (st) => (
                               <button
                                 key={st}
@@ -652,64 +836,59 @@ export function DirectPaperEditor({
                               </button>
                             )
                           )}
-                        </>
-                      )}
 
-                      {q.kind === "mcq" && (
-                        <>
-                          <span className="mx-0.5 h-4 w-px bg-[rgba(26,25,23,0.12)]" />
-                          <button
-                            type="button"
-                            onClick={() => {
-                              onUpdateQuestion(q.id, {
-                                ...q,
-                                mcqType:
-                                  q.mcqType === "roman" ? "standard" : "roman",
-                                romanStatements:
-                                  q.mcqType === "roman"
-                                    ? undefined
-                                    : q.romanStatements ?? ["", "", ""],
-                                romanPrompt:
-                                  q.mcqType === "roman"
-                                    ? undefined
-                                    : q.romanPrompt ?? strings.romanPromptDefault,
-                              });
-                              setOpenMenuId(null);
-                            }}
-                            className={`h-7 rounded-md px-2 font-mono text-xs ${
-                              q.mcqType === "roman"
-                                ? "bg-[#1a1917] text-white"
-                                : "text-[#54514b] hover:bg-[#f0eee8]"
-                            }`}
-                          >
-                            i, ii, iii
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              onUpdateQuestion(q.id, {
-                                ...q,
-                                stimulusBox:
-                                  q.stimulusBox !== undefined ? undefined : "",
-                                stimulusHeading:
-                                  q.stimulusBox !== undefined
-                                    ? undefined
-                                    : paper.language === "bn"
-                                    ? "নিচের উদ্দীপকটি পড়ে প্রশ্নগুলোর উত্তর দাও:"
-                                    : "Read the stem below and answer:",
-                              });
-                              setOpenMenuId(null);
-                            }}
-                            className="h-7 rounded-md px-2 text-xs text-[#54514b] hover:bg-[#f0eee8]"
-                          >
-                            {q.stimulusBox !== undefined ? "− Box" : "+ Box"}
-                          </button>
-                        </>
-                      )}
+                        {q.kind === "mcq" && (
+                          <>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                onUpdateQuestion(q.id, {
+                                  ...q,
+                                  mcqType:
+                                    q.mcqType === "roman" ? "standard" : "roman",
+                                  romanStatements:
+                                    q.mcqType === "roman"
+                                      ? undefined
+                                      : q.romanStatements ?? ["", "", ""],
+                                  romanPrompt:
+                                    q.mcqType === "roman"
+                                      ? undefined
+                                      : q.romanPrompt ?? strings.romanPromptDefault,
+                                });
+                                setOpenMenuId(null);
+                              }}
+                              className={`h-7 rounded-md px-2 font-mono text-xs ${
+                                q.mcqType === "roman"
+                                  ? "bg-[#1a1917] text-white"
+                                  : "text-[#54514b] hover:bg-[#f0eee8]"
+                              }`}
+                            >
+                              i, ii, iii
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                onUpdateQuestion(q.id, {
+                                  ...q,
+                                  stimulusBox:
+                                    q.stimulusBox !== undefined ? undefined : "",
+                                  stimulusHeading:
+                                    q.stimulusBox !== undefined
+                                      ? undefined
+                                      : paper.language === "bn"
+                                      ? "নিচের উদ্দীপকটি পড়ে প্রশ্নগুলোর উত্তর দাও:"
+                                      : "Read the stem below and answer:",
+                                });
+                                setOpenMenuId(null);
+                              }}
+                              className="h-7 rounded-md px-2 text-xs text-[#54514b] hover:bg-[#f0eee8]"
+                            >
+                              {q.stimulusBox !== undefined ? "− Box" : "+ Box"}
+                            </button>
+                          </>
+                        )}
 
-                      {q.kind === "written" && (
-                        <>
-                          <span className="mx-0.5 h-4 w-px bg-[rgba(26,25,23,0.12)]" />
+                        {q.kind === "written" && (
                           <button
                             type="button"
                             onClick={() => {
@@ -728,50 +907,101 @@ export function DirectPaperEditor({
                           >
                             {q.hasOrOption ? "− OR" : "+ অথবা / OR"}
                           </button>
-                        </>
-                      )}
-                    </div>
-                  )}
+                        )}
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Quiet Reorder / Duplicate / Delete Icons */}
+                  <div className="inline-flex items-center gap-0.5">
+                    <button
+                      type="button"
+                      disabled={index === 0}
+                      onClick={() => onMoveQuestion(index, index - 1)}
+                      aria-label="Move up"
+                      className="inline-flex h-5 w-5 items-center justify-center rounded text-[#76726a] hover:bg-[#f0eee8] hover:text-[#1a1917] disabled:opacity-30"
+                    >
+                      <ArrowUp className="h-3 w-3" strokeWidth={1.5} />
+                    </button>
+                    <button
+                      type="button"
+                      disabled={index === paper.questions.length - 1}
+                      onClick={() => onMoveQuestion(index, index + 1)}
+                      aria-label="Move down"
+                      className="inline-flex h-5 w-5 items-center justify-center rounded text-[#76726a] hover:bg-[#f0eee8] hover:text-[#1a1917] disabled:opacity-30"
+                    >
+                      <ArrowDown className="h-3 w-3" strokeWidth={1.5} />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onDuplicateQuestion(q.id)}
+                      aria-label="Duplicate"
+                      className="inline-flex h-5 w-5 items-center justify-center rounded text-[#76726a] hover:bg-[#f0eee8] hover:text-[#1a1917]"
+                    >
+                      <Copy className="h-3 w-3" strokeWidth={1.5} />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (activeInput?.questionId === q.id) {
+                          setActiveInput(null);
+                          setVoiceInterim("");
+                        }
+                        onDeleteQuestion(q.id);
+                      }}
+                      aria-label="Delete"
+                      className="inline-flex h-5 w-5 items-center justify-center rounded text-[#76726a] hover:bg-red-50 hover:text-[#b91c1c]"
+                    >
+                      <Trash2 className="h-3 w-3" strokeWidth={1.5} />
+                    </button>
+                  </div>
                 </div>
 
-                {/* Quiet Reorder / Duplicate / Delete Icons */}
-                <div className="inline-flex items-center gap-0.5">
-                  <button
-                    type="button"
-                    disabled={index === 0}
-                    onClick={() => onMoveQuestion(index, index - 1)}
-                    aria-label="Move up"
-                    className="inline-flex h-5 w-5 items-center justify-center rounded text-[#76726a] hover:bg-[#f0eee8] hover:text-[#1a1917] disabled:opacity-30"
-                  >
-                    <ArrowUp className="h-3 w-3" strokeWidth={1.5} />
-                  </button>
-                  <button
-                    type="button"
-                    disabled={index === paper.questions.length - 1}
-                    onClick={() => onMoveQuestion(index, index + 1)}
-                    aria-label="Move down"
-                    className="inline-flex h-5 w-5 items-center justify-center rounded text-[#76726a] hover:bg-[#f0eee8] hover:text-[#1a1917] disabled:opacity-30"
-                  >
-                    <ArrowDown className="h-3 w-3" strokeWidth={1.5} />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => onDuplicateQuestion(q.id)}
-                    aria-label="Duplicate"
-                    className="inline-flex h-5 w-5 items-center justify-center rounded text-[#76726a] hover:bg-[#f0eee8] hover:text-[#1a1917]"
-                  >
-                    <Copy className="h-3 w-3" strokeWidth={1.5} />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => onDeleteQuestion(q.id)}
-                    aria-label="Delete"
-                    className="inline-flex h-5 w-5 items-center justify-center rounded text-[#76726a] hover:bg-red-50 hover:text-[#b91c1c]"
-                  >
-                    <Trash2 className="h-3 w-3" strokeWidth={1.5} />
-                  </button>
-                </div>
-              </div>
+                {/* Inline step-by-step Voice Dictation right inside this question */}
+                {isVoiceActive && activeVoiceField && (
+                  <InlineQuestionVoiceBar
+                    key={`voice-${q.id}`}
+                    question={q}
+                    language={paper.language}
+                    dict={dict}
+                    geminiApiKey={geminiApiKey}
+                    activeFieldKey={activeVoiceField}
+                    onChangeFieldKey={(nextFieldKey) => {
+                      setVoiceInterim("");
+                      setActiveInput({
+                        questionId: q.id,
+                        mode: "voice",
+                        fieldKey: nextFieldKey,
+                      });
+                    }}
+                    onInterimTextChange={setVoiceInterim}
+                    onAppendTextToField={(fieldKey, text) =>
+                      appendVoiceTextToQuestion(q.id, fieldKey, text)
+                    }
+                    onClose={() => {
+                      setActiveInput(null);
+                      setVoiceInterim("");
+                    }}
+                  />
+                )}
+
+                {/* Inline instant Image OCR scanner right inside this question */}
+                {isImageActive && (
+                  <InlineQuestionImageBar
+                    key={`img-${q.id}`}
+                    question={q}
+                    language={paper.language}
+                    dict={dict}
+                    geminiApiKey={geminiApiKey}
+                    onSaveGeminiApiKey={onSaveGeminiApiKey}
+                    onExtractedQuestions={(extracted) => {
+                      setActiveInput(null);
+                      onApplyImageQuestions(q.id, extracted);
+                    }}
+                    onClose={() => setActiveInput(null)}
+                  />
+                )}
+              </>
             );
 
             const wrapperCls = interactive
@@ -957,7 +1187,11 @@ export function DirectPaperEditor({
                           id={`q-input-${cq.id}`}
                           dir={dir}
                           value={cq.stimulusText}
-                          onFocus={() => onSelectQuestion(cq.id)}
+                          onFocus={() => handleFieldFocus(cq.id, "stimulus")}
+                          voiceActive={activeVoiceField === "stimulus"}
+                          voiceInterim={
+                            activeVoiceField === "stimulus" ? voiceInterim : ""
+                          }
                           onChange={(v) =>
                             onUpdateQuestion(cq.id, { ...cq, stimulusText: v })
                           }
@@ -1001,7 +1235,15 @@ export function DirectPaperEditor({
                             <AutoTextarea
                               dir={dir}
                               value={sq.text}
-                              onFocus={() => onSelectQuestion(cq.id)}
+                              onFocus={() =>
+                                handleFieldFocus(cq.id, `sub-${sIdx}`)
+                              }
+                              voiceActive={activeVoiceField === `sub-${sIdx}`}
+                              voiceInterim={
+                                activeVoiceField === `sub-${sIdx}`
+                                  ? voiceInterim
+                                  : ""
+                              }
                               onChange={(v) => {
                                 const nextSubs = [
                                   ...cq.subQuestions,
@@ -1088,7 +1330,11 @@ export function DirectPaperEditor({
                           id={`q-input-${sh.id}`}
                           dir={dir}
                           value={sh.text}
-                          onFocus={() => onSelectQuestion(sh.id)}
+                          onFocus={() => handleFieldFocus(sh.id, "text")}
+                          voiceActive={activeVoiceField === "text"}
+                          voiceInterim={
+                            activeVoiceField === "text" ? voiceInterim : ""
+                          }
                           onChange={(v) =>
                             onUpdateQuestion(sh.id, { ...sh, text: v })
                           }
@@ -1153,7 +1399,15 @@ export function DirectPaperEditor({
                             <AutoTextarea
                               dir={dir}
                               value={mcq.stimulusBox}
-                              onFocus={() => onSelectQuestion(mcq.id)}
+                              onFocus={() =>
+                                handleFieldFocus(mcq.id, "stimulusBox")
+                              }
+                              voiceActive={activeVoiceField === "stimulusBox"}
+                              voiceInterim={
+                                activeVoiceField === "stimulusBox"
+                                  ? voiceInterim
+                                  : ""
+                              }
                               onChange={(v) =>
                                 onUpdateQuestion(mcq.id, {
                                   ...mcq,
@@ -1186,7 +1440,11 @@ export function DirectPaperEditor({
                         id={`q-input-${mcq.id}`}
                         dir={dir}
                         value={mcq.stem}
-                        onFocus={() => onSelectQuestion(mcq.id)}
+                        onFocus={() => handleFieldFocus(mcq.id, "stem")}
+                        voiceActive={activeVoiceField === "stem"}
+                        voiceInterim={
+                          activeVoiceField === "stem" ? voiceInterim : ""
+                        }
                         onChange={(v) =>
                           onUpdateQuestion(mcq.id, { ...mcq, stem: v })
                         }
@@ -1210,7 +1468,15 @@ export function DirectPaperEditor({
                               dir={dir}
                               singleLine
                               value={st}
-                              onFocus={() => onSelectQuestion(mcq.id)}
+                              onFocus={() =>
+                                handleFieldFocus(mcq.id, `roman-${rIdx}`)
+                              }
+                              voiceActive={activeVoiceField === `roman-${rIdx}`}
+                              voiceInterim={
+                                activeVoiceField === `roman-${rIdx}`
+                                  ? voiceInterim
+                                  : ""
+                              }
                               onChange={(v) => {
                                 const next = [...mcq.romanStatements!] as [
                                   string,
@@ -1268,7 +1534,15 @@ export function DirectPaperEditor({
                               dir={dir}
                               singleLine
                               value={opt}
-                              onFocus={() => onSelectQuestion(mcq.id)}
+                              onFocus={() =>
+                                handleFieldFocus(mcq.id, `opt-${oIdx}`)
+                              }
+                              voiceActive={activeVoiceField === `opt-${oIdx}`}
+                              voiceInterim={
+                                activeVoiceField === `opt-${oIdx}`
+                                  ? voiceInterim
+                                  : ""
+                              }
                               onChange={(v) => {
                                 const next = [...mcq.options] as [
                                   string,
@@ -1334,7 +1608,11 @@ export function DirectPaperEditor({
                           id={`q-input-${wr.id}`}
                           dir={dir}
                           value={wr.prompt}
-                          onFocus={() => onSelectQuestion(wr.id)}
+                          onFocus={() => handleFieldFocus(wr.id, "prompt")}
+                          voiceActive={activeVoiceField === "prompt"}
+                          voiceInterim={
+                            activeVoiceField === "prompt" ? voiceInterim : ""
+                          }
                           onChange={(v) =>
                             onUpdateQuestion(wr.id, { ...wr, prompt: v })
                           }
@@ -1383,7 +1661,15 @@ export function DirectPaperEditor({
                             <AutoTextarea
                               dir={dir}
                               value={wr.orPrompt ?? ""}
-                              onFocus={() => onSelectQuestion(wr.id)}
+                              onFocus={() =>
+                                handleFieldFocus(wr.id, "orPrompt")
+                              }
+                              voiceActive={activeVoiceField === "orPrompt"}
+                              voiceInterim={
+                                activeVoiceField === "orPrompt"
+                                  ? voiceInterim
+                                  : ""
+                              }
                               onChange={(v) =>
                                 onUpdateQuestion(wr.id, { ...wr, orPrompt: v })
                               }
