@@ -1,0 +1,225 @@
+@import "tailwindcss";
+
+:root {
+  /* Warm-graphite pressroom ramp */
+  --desk-bg: #eceae4;
+  --chrome-bg: #f5f4f0;
+  --surface: #ffffff;
+  --surface-raised: #f0eee8;
+  --hairline: rgba(26, 25, 23, 0.09);
+  --hairline-strong: rgba(26, 25, 23, 0.16);
+
+  /* Three text roles */
+  --ink-primary: #1a1917;
+  --ink-secondary: #54514b;
+  --ink-muted: #76726a;
+
+  /* Single pressroom accent (4.5:1+ on white and with white text) */
+  --accent: #0e5a38;
+  --accent-hover: #0a462b;
+  --accent-tint: rgba(14, 90, 56, 0.08);
+
+  /* Semantic */
+  --danger: #b91c1c;
+
+  /* Single easing curve */
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@theme inline {
+  --color-background: var(--chrome-bg);
+  --color-foreground: var(--ink-primary);
+  --font-sans: var(--font-ui), "Hind Siliguri", system-ui, sans-serif;
+  --font-mono: var(--font-mono), ui-monospace, monospace;
+}
+
+body {
+  background-color: var(--chrome-bg);
+  color: var(--ink-primary);
+  line-height: 1.5;
+  text-align: start;
+  overflow-wrap: break-word;
+  font-feature-settings: "cv02", "cv03", "cv04";
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Native Modal Dialog rules per Modern Web Guidance */
+dialog:modal {
+  overscroll-behavior: contain;
+  margin: auto;
+  border: 1px solid var(--hairline-strong);
+  border-radius: 16px;
+  padding: 0;
+  background: var(--surface);
+  color: var(--ink-primary);
+  box-shadow: 0 16px 40px rgba(26, 25, 23, 0.14), 0 2px 6px rgba(26, 25, 23, 0.06);
+  max-width: min(94vw, 48rem);
+  max-height: 88dvh;
+  width: 100%;
+  overflow: hidden;
+}
+
+dialog[open] {
+  display: flex;
+  flex-direction: column;
+}
+
+dialog::backdrop {
+  background-color: rgba(26, 25, 23, 0.42);
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
+
+/* Font stacks for exam paper rendering */
+.paper-font-bn-kalpurush {
+  font-family: "Kalpurush", var(--font-bn-serif), "SolaimanLipi", serif;
+}
+
+.paper-font-bn-noto {
+  font-family: var(--font-bn-serif), "Kalpurush", "SolaimanLipi", serif;
+}
+
+.paper-font-bn-hind {
+  font-family: var(--font-bn-sans), var(--font-bn-serif), "Kalpurush", sans-serif;
+}
+
+.paper-font-ar-amiri {
+  font-family: var(--font-ar-amiri), var(--font-ar-naskh), "Traditional Arabic", serif;
+  letter-spacing: 0 !important;
+}
+
+.paper-font-ar-naskh {
+  font-family: var(--font-ar-naskh), var(--font-ar-amiri), "Traditional Arabic", serif;
+  letter-spacing: 0 !important;
+}
+
+.paper-font-en {
+  font-family: var(--font-en-serif), "Times New Roman", Georgia, serif;
+}
+
+/* Zero letter spacing and no faux-italic on Arabic text */
+[dir="rtl"],
+[lang="ar"] {
+  letter-spacing: 0;
+}
+
+[lang="ar"] em,
+[lang="ar"] i,
+[dir="rtl"] .no-rtl-italic {
+  font-style: normal;
+}
+
+/* Signature: Typesetter's drafting pasteboard & A4 sheet with crop marks */
+.a4-frame {
+  position: relative;
+  display: inline-block;
+}
+
+.crop-mark {
+  position: absolute;
+  width: 12px;
+  height: 12px;
+  pointer-events: none;
+  border-color: rgba(26, 25, 23, 0.28);
+}
+
+.crop-tl {
+  top: -12px;
+  left: -12px;
+  border-right: 1px solid rgba(26, 25, 23, 0.28);
+  border-bottom: 1px solid rgba(26, 25, 23, 0.28);
+}
+
+.crop-tr {
+  top: -12px;
+  right: -12px;
+  border-left: 1px solid rgba(26, 25, 23, 0.28);
+  border-bottom: 1px solid rgba(26, 25, 23, 0.28);
+}
+
+.crop-bl {
+  bottom: -12px;
+  left: -12px;
+  border-right: 1px solid rgba(26, 25, 23, 0.28);
+  border-top: 1px solid rgba(26, 25, 23, 0.28);
+}
+
+.crop-br {
+  bottom: -12px;
+  right: -12px;
+  border-left: 1px solid rgba(26, 25, 23, 0.28);
+  border-top: 1px solid rgba(26, 25, 23, 0.28);
+}
+
+.a4-sheet {
+  width: 210mm;
+  min-height: 297mm;
+  background: #ffffff;
+  color: #111111;
+  box-shadow:
+    0 1px 2px rgba(26, 25, 23, 0.06),
+    0 10px 28px rgba(26, 25, 23, 0.09);
+  position: relative;
+  box-sizing: border-box;
+  overflow-wrap: break-word;
+}
+
+.a4-page-guide {
+  position: absolute;
+  inset-inline: 0;
+  top: 297mm;
+  border-top: 1px dashed rgba(26, 25, 23, 0.32);
+  pointer-events: none;
+  z-index: 20;
+}
+
+.a4-page-guide::after {
+  content: "Page 1 / Page 2 · 297 mm";
+  position: absolute;
+  inset-inline-end: 8mm;
+  top: -10px;
+  background: #f5f4f0;
+  color: #54514b;
+  font-family: var(--font-mono), monospace;
+  font-size: 10px;
+  font-weight: 500;
+  padding: 2px 6px;
+  border-radius: 4px;
+  border: 1px solid rgba(26, 25, 23, 0.14);
+}
+
+/* Balanced headings */
+h1, h2, h3 {
+  text-wrap: balance;
+}
+
+/* MCQ 2-column print layout in preview */
+.preview-mcq-columns {
+  column-count: 2;
+  column-gap: 16pt;
+  column-rule: 0.75pt solid #444444;
+}
+
+/* Consistent focus ring */
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* Direct Browser Print Fallback */
+@media print {
+  body {
+    background: #ffffff !important;
+  }
+  .no-print {
+    display: none !important;
+  }
+  .print-only-sheet {
+    box-shadow: none !important;
+    margin: 0 !important;
+    transform: none !important;
+  }
+}
