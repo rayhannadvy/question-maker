@@ -51,10 +51,39 @@ export function OcrModal({
       return;
     }
     setErrorMsg(null);
-    setMimeType(file.type || "image/png");
     const reader = new FileReader();
     reader.onloadend = () => {
-      setImagePreview(String(reader.result || ""));
+      const originalDataUrl = String(reader.result || "");
+      const img = new Image();
+      img.onload = () => {
+        // Resize large camera photos to <= 1600px JPEG so upload stays tiny & Gemini OCR runs in ~3–6s
+        const maxDim = 1600;
+        let { width, height } = img;
+        if (width > maxDim || height > maxDim) {
+          const ratio = Math.min(maxDim / width, maxDim / height);
+          width = Math.round(width * ratio);
+          height = Math.round(height * ratio);
+        }
+        const canvas = document.createElement("canvas");
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext("2d");
+        if (ctx) {
+          ctx.fillStyle = "#ffffff";
+          ctx.fillRect(0, 0, width, height);
+          ctx.drawImage(img, 0, 0, width, height);
+          setMimeType("image/jpeg");
+          setImagePreview(canvas.toDataURL("image/jpeg", 0.86));
+        } else {
+          setMimeType(file.type || "image/png");
+          setImagePreview(originalDataUrl);
+        }
+      };
+      img.onerror = () => {
+        setMimeType(file.type || "image/png");
+        setImagePreview(originalDataUrl);
+      };
+      img.src = originalDataUrl;
     };
     reader.readAsDataURL(file);
   };
@@ -102,12 +131,25 @@ export function OcrModal({
         }),
       });
 
-      const data = (await res.json()) as {
+      const rawText = await res.text();
+      let data: {
         questions?: ExamQuestion[];
         note?: string;
         error?: string;
         code?: string;
-      };
+      } = {};
+      try {
+        data = JSON.parse(rawText);
+      } catch {
+        data = {
+          error:
+            res.status === 413
+              ? "Image file is too large. Please try a closer crop."
+              : res.status === 504
+              ? "OCR request timed out on the server. Please try again with a tighter crop of the question."
+              : `Server returned status ${res.status}: ${rawText.slice(0, 140)}`,
+        };
+      }
 
       if (!res.ok) {
         setErrorMsg(data.error || "OCR extraction failed");
@@ -202,7 +244,7 @@ export function OcrModal({
               className="w-full rounded-lg border border-[rgba(26,25,23,0.14)] bg-white px-3 py-2 text-sm text-[#1a1917] focus:border-[#0e5a38] focus:outline-none"
             />
             <p className="mt-1.5 text-xs text-[#54514b]">
-              Uses <span className="font-mono">gemini-4-hydrogen</span> vision to digitize Bangla, Arabic, and English textbook photos.
+              Uses <span className="font-mono">gemini-3.5-flash-lite</span> vision (with automatic <span className="font-mono">gemini-4-hydrogen</span> fallback) to digitize Bangla, Arabic, and English textbook photos.
             </p>
           </div>
         )}

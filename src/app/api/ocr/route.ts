@@ -12,7 +12,7 @@ import { createId } from "@/lib/presets";
 import { getPaperStrings, getSubQuestionLabels } from "@/lib/i18n";
 
 export const runtime = "nodejs";
-export const maxDuration = 60;
+export const maxDuration = 180;
 
 interface OcrRequestBody {
   imageBase64?: string;
@@ -357,27 +357,58 @@ export async function POST(request: Request) {
       .filter(Boolean)
       .join("\n");
 
-    const interaction = await client.interactions.create({
-      model: "gemini-4-hydrogen",
-      system_instruction: buildSystemInstruction(body.language, body.format),
-      store: false,
-      input: [
-        {
-          type: "image",
-          data: cleanBase64,
-          mime_type: body.mimeType as
-            | "image/png"
-            | "image/jpeg"
-            | "image/webp"
-            | "image/heic"
-            | "image/heif",
+    const inputPayload = [
+      {
+        type: "image" as const,
+        data: cleanBase64,
+        mime_type: body.mimeType as
+          | "image/png"
+          | "image/jpeg"
+          | "image/webp"
+          | "image/heic"
+          | "image/heif",
+      },
+      {
+        type: "text" as const,
+        text: userPrompt,
+      },
+    ];
+
+    const systemInstruction = buildSystemInstruction(
+      body.language,
+      body.format
+    );
+
+    let usedModel = "gemini-3.5-flash-lite";
+    let interaction;
+    try {
+      interaction = await client.interactions.create({
+        model: usedModel,
+        system_instruction: systemInstruction,
+        generation_config: {
+          thinking_level: "minimal",
+          temperature: 0.1,
         },
-        {
-          type: "text",
-          text: userPrompt,
+        store: false,
+        input: inputPayload,
+      });
+    } catch (primaryErr) {
+      console.warn(
+        "[OCR] gemini-3.5-flash-lite fallback to gemini-4-hydrogen:",
+        primaryErr instanceof Error ? primaryErr.message : primaryErr
+      );
+      usedModel = "gemini-4-hydrogen";
+      interaction = await client.interactions.create({
+        model: usedModel,
+        system_instruction: systemInstruction,
+        generation_config: {
+          thinking_level: "minimal",
+          temperature: 0.1,
         },
-      ],
-    });
+        store: false,
+        input: inputPayload,
+      });
+    }
 
     const rawText = (interaction.output_text || "").trim();
     const fenceCleaned = rawText
@@ -412,8 +443,8 @@ export async function POST(request: Request) {
 
     return NextResponse.json({
       questions,
-      provider: "gemini-4-hydrogen",
-      note: `Extracted ${questions.length} structured question(s) via Gemini Vision.`,
+      provider: usedModel,
+      note: `Extracted ${questions.length} structured question(s) via Gemini Vision (${usedModel}).`,
     });
   } catch (error) {
     console.error("[OCR Error]", error);
