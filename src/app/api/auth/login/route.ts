@@ -26,7 +26,10 @@ export async function POST(request: Request) {
     }
 
     const token = createSessionToken(result.user.id);
-    const res = NextResponse.json({ user: result.user }, { status: 200 });
+    const res = NextResponse.json(
+      { user: result.user, token },
+      { status: 200 }
+    );
     res.cookies.set(SESSION_COOKIE_NAME, token, {
       httpOnly: true,
       sameSite: "lax",

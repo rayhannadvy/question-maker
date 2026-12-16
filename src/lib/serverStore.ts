@@ -1,7 +1,7 @@
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
 import type { ExamPaper, SavedTemplate } from "@/types/exam";
 import type {
   InstitutionType,
@@ -266,8 +266,16 @@ async function hydrateSupabaseUser(userId: string): Promise<PublicUser | null> {
 // ------------------------------------------------------------------
 
 export async function getAuthenticatedUser(): Promise<PublicUser | null> {
-  const cookieStore = await cookies();
-  const token = cookieStore.get(SESSION_COOKIE_NAME)?.value;
+  const headerStore = await headers();
+  const authHeader = headerStore.get("authorization") ?? "";
+  let token: string | undefined;
+  if (authHeader.toLowerCase().startsWith("bearer ")) {
+    token = authHeader.slice(7).trim();
+  }
+  if (!token) {
+    const cookieStore = await cookies();
+    token = cookieStore.get(SESSION_COOKIE_NAME)?.value;
+  }
   const uid = verifySessionToken(token);
   if (!uid) return null;
 
