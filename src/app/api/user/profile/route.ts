@@ -12,7 +12,7 @@ export async function PUT(request: Request) {
 
   try {
     const body = (await request.json()) as Partial<UserProfile>;
-    const updated = updateUserProfile(current.id, body);
+    const updated = await updateUserProfile(current.id, body);
     if (!updated) {
       return NextResponse.json({ error: "User not found." }, { status: 404 });
     }

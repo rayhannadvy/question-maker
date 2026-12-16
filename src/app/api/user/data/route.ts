@@ -30,7 +30,7 @@ export async function POST(request: Request) {
       | { type: "save-profile-template"; template: ProfileTemplate }
       | { type: "save-custom-template"; template: SavedTemplate };
 
-    const updated = upsertUserData(current.id, body);
+    const updated = await upsertUserData(current.id, body);
     if (!updated) {
       return NextResponse.json({ error: "User not found." }, { status: 404 });
     }
@@ -57,7 +57,7 @@ export async function DELETE(request: Request) {
     if (!body.kind || !body.id) {
       return NextResponse.json({ error: "Missing kind or id." }, { status: 400 });
     }
-    const updated = deleteUserDataItem(current.id, body.kind, body.id);
+    const updated = await deleteUserDataItem(current.id, body.kind, body.id);
     if (!updated) {
       return NextResponse.json({ error: "User not found." }, { status: 404 });
     }

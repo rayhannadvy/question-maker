@@ -14,7 +14,10 @@ export async function POST(request: Request) {
       password?: string;
     };
 
-    const result = authenticateUser(body.email ?? "", body.password ?? "");
+    const result = await authenticateUser(
+      body.email ?? "",
+      body.password ?? ""
+    );
     if (result.error || !result.user) {
       return NextResponse.json(
         { error: result.error ?? "Invalid credentials." },

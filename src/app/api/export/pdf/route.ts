@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import fs from "node:fs";
 import { chromium } from "playwright-core";
+import sparticuzChromium from "@sparticuz/chromium";
 import type { ExamPaper, ImpositionMode } from "@/types/exam";
 import { buildPrintHtml } from "@/lib/printHtml";
 import { imposePdf } from "@/lib/pdfImpose";
@@ -8,7 +9,7 @@ import { imposePdf } from "@/lib/pdfImpose";
 export const runtime = "nodejs";
 export const maxDuration = 60;
 
-function findBrowserExecutable(): string | undefined {
+function findLocalBrowserExecutable(): string | undefined {
   if (
     process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH &&
     fs.existsSync(process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH)
@@ -40,6 +41,48 @@ function findBrowserExecutable(): string | undefined {
   return candidates.find((p) => fs.existsSync(p));
 }
 
+async function launchBrowser() {
+  const isServerless =
+    process.env.VERCEL === "1" ||
+    Boolean(process.env.VERCEL_ENV) ||
+    Boolean(process.env.AWS_LAMBDA_FUNCTION_NAME);
+
+  if (isServerless) {
+    const executablePath = await sparticuzChromium.executablePath();
+    return chromium.launch({
+      headless: true,
+      executablePath,
+      args: [
+        ...sparticuzChromium.args,
+        "--font-render-hinting=none",
+        "--disable-gpu",
+      ],
+    });
+  }
+
+  const localExe = findLocalBrowserExecutable();
+  if (localExe) {
+    return chromium.launch({
+      headless: true,
+      executablePath: localExe,
+      args: [
+        "--no-sandbox",
+        "--disable-setuid-sandbox",
+        "--disable-dev-shm-usage",
+        "--font-render-hinting=none",
+      ],
+    });
+  }
+
+  // Fallback to @sparticuz/chromium on Linux containers without system Chrome
+  const fallbackPath = await sparticuzChromium.executablePath();
+  return chromium.launch({
+    headless: true,
+    executablePath: fallbackPath,
+    args: [...sparticuzChromium.args, "--font-render-hinting=none"],
+  });
+}
+
 export async function POST(request: Request) {
   let browser: Awaited<ReturnType<typeof chromium.launch>> | null = null;
   try {
@@ -58,37 +101,27 @@ export async function POST(request: Request) {
     const imposition: ImpositionMode = body.imposition ?? "a4-portrait";
     const html = buildPrintHtml(body.paper);
 
-    const executablePath = findBrowserExecutable();
-    browser = await chromium.launch({
-      headless: true,
-      executablePath,
-      args: [
-        "--no-sandbox",
-        "--disable-setuid-sandbox",
-        "--disable-dev-shm-usage",
-        "--font-render-hinting=none",
-      ],
-    });
+    browser = await launchBrowser();
 
     const page = await browser.newPage({
       viewport: { width: 794, height: 1123 },
     });
 
-    await page.setContent(html, {
-      waitUntil: "networkidle",
-      timeout: 15000,
-    }).catch(async () => {
-      // If Google Fonts CDN is offline/slow, fall back cleanly to DOM content loaded
-      await page.setContent(html, { waitUntil: "domcontentloaded" });
-    });
+    await page
+      .setContent(html, {
+        waitUntil: "networkidle",
+        timeout: 18000,
+      })
+      .catch(async () => {
+        await page.setContent(html, { waitUntil: "domcontentloaded" });
+      });
 
-    // Wait briefly for web fonts (Noto Serif Bengali, Amiri, etc.) to finish loading
     await page
       .evaluate(async () => {
         if (document.fonts && document.fonts.ready) {
           await Promise.race([
             document.fonts.ready,
-            new Promise((resolve) => setTimeout(resolve, 4000)),
+            new Promise((resolve) => setTimeout(resolve, 4500)),
           ]);
         }
       })
@@ -139,7 +172,7 @@ export async function POST(request: Request) {
         error:
           error instanceof Error
             ? `PDF export failed: ${error.message}`
-            : "PDF export failed. Ensure Chrome/Edge or Playwright Chromium is installed.",
+            : "PDF export failed.",
       },
       { status: 500 }
     );

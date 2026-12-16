@@ -4,51 +4,43 @@ A full-stack web application for Bangladeshi school and madrasah teachers (Class
 
 ## Core Features
 
-- **Multilingual Website Interface & Exam Typesetting**
-  - Switch the entire studio UI between **English (`EN`)** and **Bangla (`বাংলা`)** with one click.
-  - Exam paper typesetting in Bangla (Kalpurush, Noto Serif Bengali, Hind Siliguri), Arabic (Amiri, Noto Naskh Arabic with full `dir="rtl"`), and English (Crimson Pro).
-- **Teacher User Management, Data Hold & Profile Templates**
-  - Secure email/password **Registration & Login** (`scrypt` salted password hashing + HMAC-SHA256 `HttpOnly` session cookies).
-  - **Persistent Data Hold**: Auto-syncs active drafts to the server plus a Saved Papers library per account.
-  - **Profile Templates**: Save reusable institutional header, Bismillah, watermark, and typography profiles (e.g., School Morning Shift, Madrasah Dakhil Arabic) and apply them to any exam paper with one click without overwriting questions.
-- **Bangladeshi Question Formats**
-  - **Srijonshil (সৃজনশীল)**: Passage, Poem, and interactive Table stimuli (`উদ্দীপক`) + `(ক) 1`, `(খ) 2`, `(গ) 3`, `(ঘ) 4` with right-aligned marks, plus **গ-বিভাগ (Short Questions)**.
-  - **MCQ (বহুনির্বাচনী অভীক্ষা)**: 2-column print layout with column divider rule, standard `(ক, খ, গ, ঘ)` and Roman-numeral multi-statement (`i, ii, iii`) items, stimulus boxes, and teacher answer-key mode.
-  - **Written (রচনামূলক)**: Essays with hints, letters/applications, summaries (`সারাংশ/সারমর্ম`), reports, and `অথবা / OR` choices.
-- **Multi-Modal Input**
-  - Structured Header & Question Editor with drag-and-drop reordering, inline click-to-edit A4 preview, and reusable saved templates.
-  - **Voice Dictation**: Live Web Speech API (`bn-BD`, `en-US`, `en-GB`, `ar-SA`) + Whisper-style audio clip transcription via `/api/transcribe` (`gemini-3.5-transcribe`).
-  - **Image-to-Question OCR**: Upload, drag-and-drop, or paste (`Ctrl+V`) textbook photos to extract structured questions via `/api/ocr` (`gemini-4-hydrogen`), plus offline sample extractions.
-- **Print-Ready PDF Imposition & Editable DOCX**
-  - Headless Chromium rendering (`playwright-core`) + `pdf-lib` print imposition:
-    - **Standard A4 Portrait** (210 × 297 mm)
-    - **4-Page A4 Landscape Saddle-Stitch Booklet** (Front: `Page 4 | Page 1`, Back: `Page 2 | Page 3`, automatically RTL-mirrored for Arabic)
-    - **2-Up Half-Size Cut Sheet** (2 identical A5 copies side-by-side on A4 Landscape with a dashed center cut guide)
-  - Editable Word (`.docx`) export powered by `docx`.
+- **Direct-on-Paper WYSIWYG Editor**: No separate form sidebar — every question renders as a clean skeleton directly on the A4 paper with an inline **`+`** menu (`Write · Image OCR · Voice`) inside each question.
+- **School-Aware Registration, Teacher Dashboard & Wizard**: Register once with School/College/Madrasah info + EIIN, land on a clean Teacher Dashboard, and launch the 2-step **Create New Question** wizard (Subject + NCTB 3-box code, Class 6–12, অর্ধবার্ষিক / বার্ষিক / নির্বাচনী, Time/Marks → CQ/MCQ/Written skeleton templates).
+- **Multilingual UI & Paper Typesetting**: Switch the entire studio UI between **English (`EN`)** and **Bangla (`বাংলা`)**, while authoring papers in Bangla (Kalpurush, Noto Serif Bengali, Hind Siliguri), Arabic (Amiri, Noto Naskh Arabic with full `dir="rtl"`), and English (Crimson Pro).
+- **Online Supabase Postgres Database**: Teacher accounts (`scrypt` salted password hashes + signed `HttpOnly` sessions), active draft auto-sync (Data Hold), Saved Papers library, reusable School Profile Templates, and custom full-paper templates.
+- **Print-Ready PDF Imposition & Editable DOCX**: Serverless Chromium (`@sparticuz/chromium` + `playwright-core`) + `pdf-lib` for Standard A4 Portrait, 4-Page A4 Landscape Saddle-Stitch Booklet (LTR & Arabic RTL), and 2-Up Half-Size Cut Sheet, plus `docx` Word export.
 
-## Getting Started
+---
+
+## Deploying to Vercel + Supabase
+
+### 1. Set Up Supabase Online Database
+1. Create a free project at [supabase.com](https://supabase.com).
+2. Open **SQL Editor → New Query**, paste the contents of [`supabase/schema.sql`](./supabase/schema.sql), and click **Run**.
+3. Go to **Project Settings → API** and copy:
+   - **Project URL** (`NEXT_PUBLIC_SUPABASE_URL`)
+   - **service_role secret key** (`SUPABASE_SERVICE_ROLE_KEY`)
+
+### 2. Deploy on Vercel
+1. Import `https://github.com/rayhannadvy/question-maker` at [vercel.com/new](https://vercel.com/new).
+2. Add these **Environment Variables** in Vercel Project Settings:
+   - `NEXT_PUBLIC_SUPABASE_URL` — Your Supabase Project URL
+   - `SUPABASE_SERVICE_ROLE_KEY` — Your Supabase `service_role` key
+   - `SESSION_SECRET` — Any 32+ character random string
+   - `GEMINI_API_KEY` *(optional)* — For live AI Image-to-Question OCR and AI Audio Transcription
+3. Click **Deploy**.
+4. Visit `https://<your-vercel-domain>/api/health` to verify `"ok": true` and `"storage": "supabase"`.
+
+---
+
+## Local Development
 
 ```bash
 npm install
+cp .env.example .env.local
+# (Optional locally: leave Supabase vars empty to use local JSON dev fallback,
+#  or fill NEXT_PUBLIC_SUPABASE_URL & SUPABASE_SERVICE_ROLE_KEY to connect directly to Supabase.)
 npm run dev
 ```
 
 Open [http://localhost:3000](http://localhost:3000).
-
-### Environment Variables (Optional)
-
-Copy `.env.example` to `.env.local`:
-
-```env
-GEMINI_API_KEY=your_gemini_api_key
-PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH=
-```
-
-> Teachers can also enter a Gemini API key directly in the Scan OCR dialog (stored only in browser `localStorage`).
-
-## Tech Stack
-
-- **Framework**: Next.js (App Router), React, TypeScript, Tailwind CSS
-- **PDF & Imposition**: `playwright-core` (Chromium) + `pdf-lib`
-- **DOCX Export**: `docx`
-- **AI Vision OCR & Audio**: `@google/genai` (`gemini-4-hydrogen`, `gemini-3.5-transcribe`)

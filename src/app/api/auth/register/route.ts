@@ -20,7 +20,7 @@ export async function POST(request: Request) {
       eiin?: string;
     };
 
-    const result = registerUser({
+    const result = await registerUser({
       email: body.email ?? "",
       password: body.password ?? "",
       fullName: body.fullName ?? "",
