@@ -3,6 +3,7 @@ import '../models/bd_subjects.dart';
 import '../models/exam_models.dart';
 import '../services/ui_strings.dart';
 import '../theme/studio_theme.dart';
+import '../widgets/studio_widgets.dart';
 
 class CreateWizardScreen extends StatefulWidget {
   final PublicUser? user;
@@ -166,10 +167,22 @@ class _CreateWizardScreenState extends State<CreateWizardScreen> {
   Widget build(BuildContext context) {
     final s = widget.strings;
     return Scaffold(
+      backgroundColor: StudioColors.chromeBg,
       appBar: AppBar(
         title: Text(s.createNewQuestion),
+        actions: [
+          Center(
+            child: Padding(
+              padding: const EdgeInsets.only(right: 16),
+              child: Text(
+                '${_step + 1}/2',
+                style: monoStyle(fontSize: 12, color: StudioColors.inkMuted),
+              ),
+            ),
+          ),
+        ],
         bottom: PreferredSize(
-          preferredSize: const Size.fromHeight(4),
+          preferredSize: const Size.fromHeight(3),
           child: LinearProgressIndicator(
             value: _step == 0 ? 0.5 : 1.0,
             backgroundColor: StudioColors.surfaceRaised,
@@ -180,50 +193,73 @@ class _CreateWizardScreenState extends State<CreateWizardScreen> {
       ),
       body: SafeArea(
         child: ListView(
-          padding: const EdgeInsets.all(16),
+          padding: const EdgeInsets.all(20),
           children: [
             if (_step == 0) ...[
-              _SectionTitle(s.bn ? '১. ভাষা ও শ্রেণি' : '1. Paper language & class'),
+              _SectionTitle(s.bn ? 'প্রশ্নপত্রের ভাষা' : 'Paper language'),
               const SizedBox(height: 8),
-              Row(
-                children: [
-                  for (final lang in const [
-                    ('bn', 'বাংলা'),
-                    ('en', 'English'),
-                    ('ar', 'العربية'),
-                  ])
-                    Expanded(
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 3),
-                        child: ChoiceChip(
-                          label: Center(child: Text(lang.$2)),
-                          selected: _language == lang.$1,
-                          selectedColor: StudioColors.accentTint,
-                          onSelected: (_) => setState(() {
-                            _language = lang.$1;
-                            _syncDefaultTimeMarks();
-                          }),
-                        ),
-                      ),
-                    ),
+              StudioSegmented<String>(
+                selected: _language,
+                height: 38,
+                items: const [
+                  ('bn', 'বাংলা'),
+                  ('en', 'English'),
+                  ('ar', 'العربية'),
                 ],
+                onChanged: (val) => setState(() {
+                  _language = val;
+                  _syncDefaultTimeMarks();
+                }),
               ),
-              const SizedBox(height: 12),
+
+              const SizedBox(height: 20),
+              _SectionTitle(s.bn ? 'শ্রেণি (৬–১২)' : 'Class (6–12)'),
+              const SizedBox(height: 8),
               Wrap(
                 spacing: 8,
                 runSpacing: 8,
                 children: ['6', '7', '8', '9', '10', '11', '12'].map((cls) {
-                  return ChoiceChip(
-                    label: Text('${s.classLabel} $cls'),
-                    selected: _classLevel == cls,
-                    selectedColor: StudioColors.accentTint,
-                    onSelected: (_) => setState(() => _classLevel = cls),
+                  final active = _classLevel == cls;
+                  return InkWell(
+                    borderRadius: BorderRadius.circular(8),
+                    onTap: () => setState(() => _classLevel = cls),
+                    child: Container(
+                      height: 36,
+                      padding: const EdgeInsets.symmetric(horizontal: 12),
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(
+                        color: active ? StudioColors.accent : StudioColors.surface,
+                        borderRadius: BorderRadius.circular(8),
+                        border: Border.all(
+                          color: active
+                              ? StudioColors.accent
+                              : StudioColors.hairlineStrong,
+                        ),
+                      ),
+                      child: Text(
+                        '${s.classLabel} $cls',
+                        style: monoStyle(
+                          fontSize: 12,
+                          fontWeight: active ? FontWeight.w600 : FontWeight.w500,
+                          color: active ? Colors.white : StudioColors.inkPrimary,
+                        ),
+                      ),
+                    ),
                   );
                 }).toList(),
               ),
 
-              const SizedBox(height: 18),
-              _SectionTitle(s.subjectLabel),
+              const SizedBox(height: 20),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  _SectionTitle(s.subjectLabel),
+                  SubjectCodeBoxes(
+                    digits: _selectedSubject.codeDigits(_language),
+                    cellSize: 18,
+                  ),
+                ],
+              ),
               const SizedBox(height: 8),
               DropdownButtonFormField<BdSubject>(
                 // ignore: deprecated_member_use
@@ -236,6 +272,7 @@ class _CreateWizardScreenState extends State<CreateWizardScreen> {
                         child: Text(
                           '${sub.code} · ${sub.labelFor(_language)}',
                           overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(fontSize: 13.5),
                         ),
                       ),
                     )
@@ -244,13 +281,13 @@ class _CreateWizardScreenState extends State<CreateWizardScreen> {
                   if (val == null) return;
                   setState(() {
                     _selectedSubject = val;
-                    if (val.defaultLang != _language && val.defaultLang == 'ar') {
+                    if (val.defaultLang == 'ar' && _language != 'ar') {
                       _language = 'ar';
                     }
                   });
                 },
               ),
-              const SizedBox(height: 10),
+              const SizedBox(height: 8),
               TextField(
                 controller: _customSubjectCtrl,
                 decoration: InputDecoration(
@@ -260,115 +297,150 @@ class _CreateWizardScreenState extends State<CreateWizardScreen> {
                 ),
               ),
 
-              const SizedBox(height: 18),
+              const SizedBox(height: 20),
               _SectionTitle(s.examType),
               const SizedBox(height: 8),
               Wrap(
                 spacing: 8,
                 runSpacing: 8,
                 children: bdExamTypes.map((et) {
-                  return ChoiceChip(
-                    label: Text(et.labelFor(_language)),
-                    selected: _selectedExamType.id == et.id,
-                    selectedColor: StudioColors.accentTint,
-                    onSelected: (_) => setState(() => _selectedExamType = et),
+                  final active = _selectedExamType.id == et.id;
+                  return InkWell(
+                    borderRadius: BorderRadius.circular(8),
+                    onTap: () => setState(() => _selectedExamType = et),
+                    child: Container(
+                      height: 36,
+                      padding: const EdgeInsets.symmetric(horizontal: 12),
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(
+                        color: active
+                            ? StudioColors.accentTint
+                            : StudioColors.surface,
+                        borderRadius: BorderRadius.circular(8),
+                        border: Border.all(
+                          color: active
+                              ? StudioColors.accent
+                              : StudioColors.hairlineStrong,
+                        ),
+                      ),
+                      child: Text(
+                        et.labelFor(_language),
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          fontWeight: active ? FontWeight.w600 : FontWeight.w400,
+                          color: active
+                              ? StudioColors.accent
+                              : StudioColors.inkPrimary,
+                        ),
+                      ),
+                    ),
                   );
                 }).toList(),
               ),
 
-              const SizedBox(height: 24),
-              ElevatedButton.icon(
-                onPressed: () => setState(() => _step = 1),
-                icon: const Icon(Icons.arrow_forward, size: 18),
-                label: Text(s.bn ? 'পরবর্তী: CQ / MCQ টেমপ্লেট' : 'Next: CQ / MCQ template'),
+              const SizedBox(height: 28),
+              SizedBox(
+                height: 46,
+                child: ElevatedButton.icon(
+                  onPressed: () => setState(() => _step = 1),
+                  icon: const Icon(Icons.arrow_forward, size: 18),
+                  label: Text(
+                    s.bn ? 'পরবর্তী: CQ / MCQ টেমপ্লেট' : 'Next: CQ / MCQ template',
+                  ),
+                ),
               ),
             ] else ...[
-              _SectionTitle(s.bn ? '২. প্রশ্নের ধরন (CQ / MCQ / রচনামূলক)' : '2. Choose question format'),
-              const SizedBox(height: 10),
+              _SectionTitle(
+                s.bn ? 'প্রশ্নের ধরন নির্বাচন করুন' : 'Choose question format',
+              ),
+              const SizedBox(height: 12),
               for (final fmt in [
                 (
                   'srijonshil',
                   s.srijonshil,
                   s.bn
-                      ? 'উদ্দীপক (অনুচ্ছেদ/কবিতা/সারণি) + (ক) ১, (খ) ২, (গ) ৩, (ঘ) ৪'
-                      : 'Passage/Poem/Table stimulus + (ক) 1, (খ) 2, (গ) 3, (ঘ) 4'
+                      ? 'উদ্দীপক (অনুচ্ছেদ / কবিতা / সারণি) + (ক) ১, (খ) ২, (গ) ৩, (ঘ) ৪'
+                      : 'Passage / Poem / Table stimulus + (ক) 1, (খ) 2, (গ) 3, (ঘ) 4'
                 ),
                 (
                   'mcq',
                   s.mcq,
                   s.bn
                       ? '২-কলাম বহুনির্বাচনী (ক–ঘ) ও বহুপদী (i, ii, iii)'
-                      : '2-column MCQ (ক–ঘ) & Roman multi-statement (i, ii, iii)'
+                      : '2-column MCQ (ক–ঘ) and Roman multi-statement (i, ii, iii)'
                 ),
                 (
                   'written',
                   s.written,
                   s.bn
-                      ? 'রচনা, ভাবসম্প্রসারণ, চিঠি ও অথবা/OR বিকল্প প্রশ্ন'
-                      : 'Essays, letters, reports & অথবা/OR alternatives'
+                      ? 'রচনা, ভাবসম্প্রসারণ, চিঠি ও অথবা / OR বিকল্প প্রশ্ন'
+                      : 'Essays, letters, reports and অথবা / OR alternatives'
                 ),
               ])
                 Padding(
                   padding: const EdgeInsets.only(bottom: 10),
-                  child: Card(
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12),
-                      side: BorderSide(
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(12),
+                    onTap: () => setState(() {
+                      _format = fmt.$1;
+                      _syncDefaultTimeMarks();
+                    }),
+                    child: Container(
+                      padding: const EdgeInsets.all(14),
+                      decoration: BoxDecoration(
                         color: _format == fmt.$1
-                            ? StudioColors.accent
-                            : StudioColors.hairline,
-                        width: _format == fmt.$1 ? 1.5 : 1,
-                      ),
-                    ),
-                    child: InkWell(
-                      borderRadius: BorderRadius.circular(12),
-                      onTap: () => setState(() {
-                        _format = fmt.$1;
-                        _syncDefaultTimeMarks();
-                      }),
-                      child: Padding(
-                        padding: const EdgeInsets.all(14),
-                        child: Row(
-                          children: [
-                            Icon(
-                              _format == fmt.$1
-                                  ? Icons.radio_button_checked
-                                  : Icons.radio_button_off,
-                              color: _format == fmt.$1
-                                  ? StudioColors.accent
-                                  : StudioColors.inkMuted,
-                            ),
-                            const SizedBox(width: 12),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    fmt.$2,
-                                    style: const TextStyle(
-                                      fontSize: 15,
-                                      fontWeight: FontWeight.w700,
-                                    ),
-                                  ),
-                                  const SizedBox(height: 3),
-                                  Text(
-                                    fmt.$3,
-                                    style: const TextStyle(
-                                      fontSize: 12,
-                                      color: StudioColors.inkSecondary,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ],
+                            ? StudioColors.accentTint
+                            : StudioColors.surface,
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(
+                          color: _format == fmt.$1
+                              ? StudioColors.accent
+                              : StudioColors.hairlineStrong,
+                          width: _format == fmt.$1 ? 1.5 : 1,
                         ),
+                      ),
+                      child: Row(
+                        children: [
+                          Icon(
+                            _format == fmt.$1
+                                ? Icons.radio_button_checked
+                                : Icons.radio_button_off,
+                            size: 18,
+                            color: _format == fmt.$1
+                                ? StudioColors.accent
+                                : StudioColors.inkMuted,
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  fmt.$2,
+                                  style: const TextStyle(
+                                    fontSize: 14,
+                                    fontWeight: FontWeight.w600,
+                                    color: StudioColors.inkPrimary,
+                                  ),
+                                ),
+                                const SizedBox(height: 3),
+                                Text(
+                                  fmt.$3,
+                                  style: const TextStyle(
+                                    fontSize: 12,
+                                    color: StudioColors.inkSecondary,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
                       ),
                     ),
                   ),
                 ),
 
-              const SizedBox(height: 12),
+              const SizedBox(height: 16),
               Row(
                 children: [
                   Expanded(
@@ -388,26 +460,35 @@ class _CreateWizardScreenState extends State<CreateWizardScreen> {
                       children: [
                         _SectionTitle(s.bn ? 'পূর্ণমান' : 'Full marks'),
                         const SizedBox(height: 6),
-                        TextField(controller: _marksCtrl),
+                        TextField(
+                          controller: _marksCtrl,
+                          style: monoStyle(
+                            fontSize: 13.5,
+                            color: StudioColors.inkPrimary,
+                          ),
+                        ),
                       ],
                     ),
                   ),
                 ],
               ),
 
-              const SizedBox(height: 24),
+              const SizedBox(height: 28),
               Row(
                 children: [
                   OutlinedButton(
                     onPressed: () => setState(() => _step = 0),
                     child: Text(s.bn ? 'পেছনে' : 'Back'),
                   ),
-                  const SizedBox(width: 10),
+                  const SizedBox(width: 12),
                   Expanded(
-                    child: ElevatedButton.icon(
-                      onPressed: _createAndOpen,
-                      icon: const Icon(Icons.edit_document, size: 18),
-                      label: Text(s.openEditor),
+                    child: SizedBox(
+                      height: 46,
+                      child: ElevatedButton.icon(
+                        onPressed: _createAndOpen,
+                        icon: const Icon(Icons.edit_document, size: 18),
+                        label: Text(s.openEditor),
+                      ),
                     ),
                   ),
                 ],
@@ -429,9 +510,9 @@ class _SectionTitle extends StatelessWidget {
     return Text(
       text,
       style: const TextStyle(
-        fontSize: 13,
-        fontWeight: FontWeight.w700,
-        color: StudioColors.inkPrimary,
+        fontSize: 12.5,
+        fontWeight: FontWeight.w600,
+        color: StudioColors.inkSecondary,
       ),
     );
   }

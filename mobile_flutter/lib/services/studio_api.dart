@@ -171,13 +171,18 @@ class StudioApi {
     required String language,
     required String format,
     required String questionKind,
+    String? userHint,
   }) async {
     final b64 = 'data:image/jpeg;base64,${base64Encode(imageBytes)}';
-    final hint = questionKind == 'srijonshil'
+    final baseHint = questionKind == 'srijonshil'
         ? 'Extract the complete Srijonshil creative question including the passage/poem/table stimulus and all sub-questions (ক, খ, গ, ঘ).'
         : questionKind == 'mcq'
             ? 'Extract the complete MCQ question stem, any stimulus box or Roman i/ii/iii statements, and all 4 answer options (ক, খ, গ, ঘ).'
             : 'Extract the full question text cleanly.';
+    final combinedPrompt =
+        (userHint != null && userHint.trim().isNotEmpty)
+            ? '$baseHint Additional instruction: ${userHint.trim()}'
+            : baseHint;
 
     final res = await _client.post(
       Uri.parse('$baseUrl/api/ocr'),
@@ -187,7 +192,7 @@ class StudioApi {
         'mimeType': 'image/jpeg',
         'language': language,
         'format': format,
-        'customPrompt': hint,
+        'customPrompt': combinedPrompt,
       }),
     );
     final data = _parseJsonSafe(res);

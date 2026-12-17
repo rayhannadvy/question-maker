@@ -51,8 +51,10 @@ jobs:
                       p.write_text(txt)
           '
 
-      - name: Install dependencies
-        run: flutter pub get
+      - name: Install dependencies and generate Android launcher icon
+        run: |
+          flutter pub get
+          dart run flutter_launcher_icons
 
       - name: Run Flutter static analysis & tests
         run: |
